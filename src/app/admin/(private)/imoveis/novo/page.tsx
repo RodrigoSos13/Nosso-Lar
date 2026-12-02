@@ -21,6 +21,8 @@ export default async function NewProperty() {
         id={null}
         initial={{
           type: "HOUSE",
+          city: "Itaituba",
+          state: "PA",
           bedrooms: "0",
           bathrooms: "1",
           parking: "0",

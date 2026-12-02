@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!property) return { robots: { index: false, follow: false } };
   const cover = property.images.find((photo) => photo.cover) ?? property.images[0];
   const url = absoluteUrl(`/imoveis/${slug}`);
-  const title = `${property.title} · ${money(property.rentCents)}/mês`;
+  const title = `${property.title} em ${property.city}, ${property.state} · ${money(property.rentCents)}/mês`;
   const description = `${property.district}, ${property.city} – ${property.state}. ${availabilityLabels[property.availability]}. ${property.description.slice(0, 145)}`;
   return {
     title,
@@ -65,6 +65,7 @@ export default async function PropertyPage({ params }: Props) {
       "@type": "Offer",
       price: (property.rentCents / 100).toFixed(2),
       priceCurrency: "BRL",
+      businessFunction: "http://purl.org/goodrelations/v1#LeaseOut",
       availability:
         property.availability === "AVAILABLE"
           ? "https://schema.org/InStock"

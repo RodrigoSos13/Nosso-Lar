@@ -43,7 +43,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const png = buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     const webp =
       buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
-    if (!jpeg && !png && !webp) return fail("Envie uma foto JPEG, PNG ou WebP.", 415);
+    if (!jpeg && !png && !webp) {
+      const brand = buffer.toString("ascii", 8, 12);
+      if (
+        buffer.toString("ascii", 4, 8) === "ftyp" &&
+        /^(heic|heix|hevc|hevx|heim|heis|heif|mif1|msf1)$/.test(brand)
+      ) {
+        return fail("Foto HEIC/HEIF. Exporte como JPEG antes de enviar.", 415);
+      }
+      return fail("Envie uma foto JPEG, PNG ou WebP.", 415);
+    }
     const asset = await storage.put(buffer);
     try {
       const photo = await addPhoto(id, asset);

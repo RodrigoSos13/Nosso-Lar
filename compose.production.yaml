@@ -1,3 +1,9 @@
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-runtime: &runtime
   DATABASE_URL: postgresql://catalog:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}@db:5432/catalog
   BETTER_AUTH_URL: https://${DOMAIN:?Defina DOMAIN}
@@ -7,6 +13,7 @@ x-runtime: &runtime
 
 services:
   db:
+    logging: *logging
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
@@ -22,12 +29,16 @@ services:
       timeout: 3s
       retries: 12
   migrate:
+    logging: *logging
     build:
       context: .
       target: tools
     image: ${APP_IMAGE:-nosso-lar:local}-tools
     command: ["npm", "run", "migrate"]
-    environment: *runtime
+    environment:
+      DATABASE_URL: postgresql://catalog:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}@db:5432/catalog
+      MEDIA_ROOT: /app/storage
+      NODE_ENV: production
     networks: [database]
     volumes:
       - photos:/app/storage
@@ -35,6 +46,7 @@ services:
       db:
         condition: service_healthy
   app:
+    logging: *logging
     build:
       context: .
       target: production
@@ -61,6 +73,7 @@ services:
       timeout: 5s
       retries: 6
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:

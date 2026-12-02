@@ -90,3 +90,5 @@ O GitHub Actions executa tipagem, lint, Vitest com PostgreSQL, build, Playwright
 ## Produção, atualização e recuperação
 
 Consulte [Operação em VPS](docs/operacao.md) para configurar DNS, HTTPS, Caddy, atualizações, GHCR, backups e restauração. A topologia de produção é **Internet → Caddy → Next.js → PostgreSQL**. A fotografia otimizada permanece em volume persistente. O catálogo público é renderizado a partir dos dados atuais e oferece metadados específicos por anúncio. A renderização da prévia compartilhada depende do aplicativo de destino.
+
+O formulário começa com Itaituba e PA, ambos editáveis. O upload aceita JPEG, PNG e WebP. Se o dispositivo gerar HEIC/HEIF, exporte a foto em JPEG antes de enviar.

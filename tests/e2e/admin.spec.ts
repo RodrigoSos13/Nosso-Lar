@@ -14,6 +14,8 @@ test("cadastra, fotografa, publica, aluga, despublica e exclui pelo painel", asy
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Seus imóveis" })).toBeVisible();
   await page.getByRole("link", { name: "Cadastrar imóvel" }).click();
+  await expect(page.getByLabel("Cidade")).toHaveValue("Itaituba");
+  await expect(page.getByLabel("UF")).toHaveValue("PA");
   for (const [label, value] of [
     ["Título", "X"],
     ["Descrição", "Casa com pátio coberto e jardim."],

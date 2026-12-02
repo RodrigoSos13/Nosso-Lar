@@ -114,7 +114,10 @@ export function PhotoEditor({ id, initial }: { id: string; initial: Photo[] }) {
   return (
     <section id="fotografias" className="form-section photo-editor">
       <h2>Fotografias</h2>
-      <p className="muted">Até 24 fotos em JPEG, PNG ou WebP. Limite de 12 MB por foto.</p>
+      <p className="muted">
+        Até 24 fotos em JPEG, PNG ou WebP. Limite de 12 MB por foto. Para fotos HEIC do iPhone,
+        exporte como JPEG antes de enviar.
+      </p>
       <label className="upload-label">
         <ImagePlus size={20} /> Selecionar fotografias
         <input

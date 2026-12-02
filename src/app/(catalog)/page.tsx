@@ -16,7 +16,21 @@ import { availabilityLabels, filtersSchema, propertyTypes } from "@/lib/catalog"
 import { listProperties } from "@/lib/properties";
 
 export const dynamic = "force-dynamic";
-export const metadata = { alternates: { canonical: "/" } };
+const localTitle = "Imóveis para alugar em Itaituba, PA";
+const localDescription =
+  "Confira casas, apartamentos e kitnets para alugar em Itaituba, Pará. Consulte fotos, bairros e valores e fale com o proprietário.";
+export const metadata = {
+  title: localTitle,
+  description: localDescription,
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: localTitle,
+    description: localDescription,
+    locale: "pt_BR",
+    type: "website",
+    url: "/",
+  },
+};
 
 const types = [
   { value: "", label: "Todos os imóveis", Icon: LayoutGrid },
@@ -62,8 +76,8 @@ export default async function Home({
               próximo <em>lar.</em>
             </h1>
             <p>
-              Casas, apartamentos e kitnets para alugar. Conheça os imóveis e fale direto com o
-              proprietário.
+              Casas, apartamentos e kitnets para alugar em Itaituba, PA. Conheça os imóveis e fale
+              direto com o proprietário.
             </p>
           </div>
           <picture className="hero-image">
