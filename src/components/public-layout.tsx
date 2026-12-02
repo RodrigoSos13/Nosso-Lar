@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Brand } from "@/components/brand";
 
 export function PublicHeader() {
@@ -7,8 +6,8 @@ export function PublicHeader() {
       <div className="shell header-row">
         <Brand />
         <nav aria-label="Navegação principal">
-          <Link href="/#catalogo">Catálogo</Link>
-          <Link href="/#contato">Contato</Link>
+          <a href="/#catalogo">Catálogo</a>
+          <a href="/#contato">Contato</a>
         </nav>
       </div>
     </header>
@@ -21,7 +20,7 @@ export function PublicFooter() {
       <div className="shell footer-row">
         <Brand />
         <p>Para falar com o proprietário, abra o anúncio do imóvel.</p>
-        <Link href="/#catalogo">Ver catálogo</Link>
+        <a href="/#catalogo">Ver catálogo</a>
       </div>
     </footer>
   );

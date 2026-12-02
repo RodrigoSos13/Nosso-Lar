@@ -1,0 +1,44 @@
+---
+import { PublicHeader, PublicFooter } from "@/components/public-layout";
+import { PropertyDetail } from "@/components/property-detail";
+import { Gallery } from "@/components/gallery";
+import { Share } from "@/components/share";
+import Layout from "@/layouts/site.astro";
+import { database } from "@/lib/db";
+import { findProperty } from "@/lib/properties";
+import { availabilityLabels, money, propertyTypes } from "@/lib/catalog";
+import { siteOrigin } from "@/lib/site";
+const property = await findProperty(database(Astro.locals.bindings.DB),Astro.params.slug ?? "","slug");
+if (!property) return Astro.rewrite("/404");
+const origin=siteOrigin(Astro.locals.bindings,Astro.url);
+const url=new URL(`/imoveis/${property.slug}`,origin).href;
+const cover=property.images.find(photo=>photo.cover) ?? property.images[0];
+const photos=property.images.map(({key,alt,width,height})=>({key,alt,width,height}));
+const title=`${property.title} em ${property.city}, ${property.state} · ${money(property.rentCents)}/mês`;
+const description=`${property.district}, ${property.city} – ${property.state}. ${availabilityLabels[property.availability]}. ${property.description.slice(0,145)}`;
+const structured={
+  "@context":"https://schema.org","@type":"RealEstateListing",name:property.title,url,
+  description:property.description,datePosted:property.publishedAt,
+  image:photos.map(photo=>new URL(`/media/${photo.key}/social`,origin).href),
+  offers:{"@type":"Offer",price:(property.rentCents/100).toFixed(2),priceCurrency:"BRL",
+    businessFunction:"http://purl.org/goodrelations/v1#LeaseOut",
+    availability:property.availability === "AVAILABLE" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"},
+  about:{"@type":"Place",name:propertyTypes[property.type],address:{"@type":"PostalAddress",addressLocality:property.city,
+    addressRegion:property.state,addressCountry:"BR",...(property.showAddress ? {streetAddress:property.address,postalCode:property.postalCode} : {})}},
+};
+---
+<Layout title={title} description={description} canonical={url} social
+  image={cover ? new URL(`/media/${cover.key}/social`,origin).href : undefined}
+  imageAlt={cover?.alt} noindex={property.demo} structured={property.demo ? undefined : structured}>
+  <PublicHeader />
+  <main id="conteudo" class="shell detail">
+    <nav aria-label="Caminho da página" class="breadcrumb">
+      <a href="/#catalogo">Catálogo</a><span>/</span><span>{propertyTypes[property.type]}</span>
+    </nav>
+    <PropertyDetail property={property} url={url}>
+      <Share slot="share" client:load title={property.title} url={url} />
+      <Gallery client:load photos={photos} />
+    </PropertyDetail>
+  </main>
+  <PublicFooter />
+</Layout>

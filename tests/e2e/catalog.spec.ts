@@ -43,12 +43,37 @@ test("abre galeria, compartilha link e fornece Open Graph", async ({ page, conte
   expect(markup).toContain('rel="canonical" href="http://localhost:3100/imoveis/casa-com-jardim"');
 });
 
-test("redireciona o visitante sem sessão e protege upload", async ({ page, request }) => {
-  await page.goto("/admin/imoveis/novo");
-  await expect(page).toHaveURL(/\/admin\/login$/);
+test("bloqueia o visitante sem sessão e protege upload", async ({ page, request }) => {
+  const navigation = await page.goto("/admin/imoveis/novo");
+  expect(navigation?.status()).toBe(401);
   const result = await request.post(
     "/api/admin/properties/00000000-0000-4000-8000-000000000001/photos",
     { headers: { origin: "http://localhost:3100" }, data: Buffer.from("fake") },
   );
   expect(result.status()).toBe(401);
+  const foreignOrigin = await request.post("/api/admin/action", {
+    headers: {
+      origin: "https://outra-origem.example.test",
+      "Cf-Access-Jwt-Assertion": process.env.E2E_ACCESS_TOKEN ?? "",
+    },
+    data: { type: "manage", id: null },
+  });
+  expect(foreignOrigin.status()).toBe(403);
+});
+
+test("o Worker público mantém o painel e a API administrativa fora do catálogo", async ({
+  request,
+}) => {
+  const headers = { "Cf-Access-Jwt-Assertion": process.env.E2E_ACCESS_TOKEN ?? "" };
+  const base = "http://localhost:3102";
+  expect((await request.get(base + "/")).status()).toBe(200);
+  expect((await request.get(base + "/admin", { headers })).status()).toBe(404);
+  expect(
+    (
+      await request.post(base + "/api/admin/action", {
+        headers,
+        data: { type: "manage", id: null },
+      })
+    ).status(),
+  ).toBe(404);
 });

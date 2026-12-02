@@ -4,14 +4,11 @@ test("cadastra, fotografa, publica, aluga, despublica e exclui pelo painel", asy
   page,
   request,
 }, testInfo) => {
-  const email = process.env.E2E_ADMIN_EMAIL;
-  const password = process.env.E2E_ADMIN_PASSWORD;
-  test.skip(!email || !password, "Configure as credenciais do administrador descartável.");
+  const token = process.env.E2E_ACCESS_TOKEN;
+  if (!token) throw new Error("Token assinado do Worker local ausente.");
   const title = `Casa para teste ${testInfo.project.name} ${Date.now()}`;
+  await page.setExtraHTTPHeaders({ "Cf-Access-Jwt-Assertion": token });
   await page.goto("/admin");
-  await page.getByRole("textbox", { name: "E-mail" }).fill(email!);
-  await page.getByLabel("Senha").fill(password!);
-  await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Seus imóveis" })).toBeVisible();
   await page.getByRole("link", { name: "Cadastrar imóvel" }).click();
   await expect(page.getByLabel("Cidade")).toHaveValue("Itaituba");
@@ -59,6 +56,7 @@ test("cadastra, fotografa, publica, aluga, despublica e exclui pelo painel", asy
   await expect(page).toHaveURL(publicUrl);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText("Rua privada de teste 200")).toHaveCount(0);
+  expect(await page.content()).not.toContain("Rua privada de teste 200");
   const whatsApp = page
     .getByRole("link", { name: /WhatsApp/ })
     .filter({ visible: true })

@@ -1,0 +1,81 @@
+---
+import { Building2, Plus, Pencil } from "lucide-react";
+import { money, publicationLabels } from "@/lib/catalog";
+import { Status } from "@/components/property-card";
+import AdminLayout from "@/layouts/admin.astro";
+import { database } from "@/lib/db";
+import { properties as table } from "@/lib/schema";
+import { desc } from "drizzle-orm";
+if (!Astro.locals.admin) return new Response("Acesso administrativo necessário.",{status:401});
+const deleted = Astro.url.searchParams.has("deleted");
+const properties = await database(Astro.locals.bindings.DB).select({id:table.id,title:table.title,district:table.district,
+  city:table.city,rentCents:table.rentCents,publication:table.publication,availability:table.availability,updatedAt:table.updatedAt})
+  .from(table).orderBy(desc(table.updatedAt));
+  const metrics = [
+    ["Total", properties.length],
+    ["Disponíveis", properties.filter((item) => item.availability === "AVAILABLE").length],
+    ["Em negociação", properties.filter((item) => item.availability === "NEGOTIATING").length],
+    ["Alugados", properties.filter((item) => item.availability === "RENTED").length],
+    ["Não publicados", properties.filter((item) => item.publication !== "PUBLISHED").length],
+  ] as const;
+---
+<AdminLayout title="Painel administrativo">
+    <main id="conteudo" class="shell admin-shell">
+      <div class="admin-heading">
+        <div>
+          <p class="category">ADMINISTRAÇÃO</p>
+          <h1>Seus imóveis</h1>
+        </div>
+        <a class="button button-primary" href="/admin/imoveis/novo"><Plus size={18} /> Cadastrar imóvel</a>
+      </div>
+      {deleted && (
+        <p class="notice" role="status">
+          Imóvel excluído.
+        </p>
+      )}
+      <dl class="metrics">
+        {metrics.map(([label, value]) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <section class="admin-list">
+        <h2>Últimas alterações</h2>
+        {properties.length ? (
+          <ul>
+            {properties.map((item) => (
+              <li>
+                <div class="admin-row-title">
+                  <Building2 size={22} />
+                  <div>
+                    <h3>
+                      <a href={`/admin/imoveis/${item.id}`}>{item.title}</a>
+                    </h3>
+                    <p>
+                      {item.district}, {item.city} · {money(item.rentCents)}/mês
+                    </p>
+                  </div>
+                </div>
+                <div class="admin-row-state">
+                  <Status value={item.availability} />
+                  <span>{publicationLabels[item.publication]}</span>
+                </div>
+                <time datetime={item.updatedAt}>
+                  {new Intl.DateTimeFormat("pt-BR", {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                    timeZone: "America/Santarem",
+                  }).format(new Date(item.updatedAt))}
+                </time>
+                <a class="button button-outline icon-button" href={`/admin/imoveis/${item.id}`} aria-label={`Editar ${item.title}`}><Pencil size={17} /></a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nenhum imóvel cadastrado.</p>
+        )}
+      </section>
+    </main>
+</AdminLayout>

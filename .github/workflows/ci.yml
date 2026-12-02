@@ -11,24 +11,8 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: catalog
-          POSTGRES_DB: catalog_test
-          POSTGRES_PASSWORD: ci-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U catalog -d catalog_test"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     env:
-      DATABASE_URL: postgresql://catalog:ci-only-password@127.0.0.1:5432/catalog_test
-      TEST_DATABASE_URL: postgresql://catalog:ci-only-password@127.0.0.1:5432/catalog_test
-      NEXT_TELEMETRY_DISABLED: "1"
+      ASTRO_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,25 +21,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Gerar credenciais descartáveis para os testes
-        shell: bash
-        run: |
-          auth_secret=$(openssl rand -hex 32)
-          admin_password=$(openssl rand -hex 24)
-          admin_email="browser-$(openssl rand -hex 8)@example.test"
-          printf '::add-mask::%s\n' "$auth_secret" "$admin_password" "$admin_email"
-          printf 'BETTER_AUTH_SECRET=%s\nE2E_ADMIN_EMAIL=%s\nE2E_ADMIN_PASSWORD=%s\n' \
-            "$auth_secret" "$admin_email" "$admin_password" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npm audit --audit-level=high
-      - run: npm run generate
-      - run: npm run migrate
-      - run: npm run typecheck
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm run seed
-      - run: printf '%s\n' "$E2E_ADMIN_PASSWORD" | npm run admin:create -- "$E2E_ADMIN_EMAIL" "Administrador CI"
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
-      - run: docker build --target production -t nosso-lar:ci .
+      - run: npx wrangler deploy --config dist/server/wrangler.json --dry-run

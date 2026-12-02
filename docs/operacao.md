@@ -1,138 +1,94 @@
-# Operação em VPS
+# Operação na Cloudflare
 
-## Infraestrutura
+## Limites e decisão de custo
 
-Use Ubuntu Server LTS atualizado, com Docker Engine e o plugin Compose instalados pelo repositório oficial. Verifique `docker compose version` e `sudo systemctl is-active docker`. Reserve espaço para banco, fotos, imagens Docker e backups temporários. [Instalação oficial do Docker no Ubuntu](https://docs.docker.com/engine/install/ubuntu/). Aponte o registro A para a VPS. Publique AAAA somente quando IPv6 estiver configurado. Permita 80/TCP, 443/TCP, 443/UDP e o acesso SSH restrito desejado. O Compose de produção conecta PostgreSQL apenas à rede interna.
+Cloudflare Workers Free tem 100 mil requisições por dia, 10 ms de CPU e 50 subrequisições por invocação, 128 MB de memória e até 1 s de startup. A documentação atual informa um limite de 64 MiB descompactados por Worker. D1 Free oferece 5 milhões de linhas lidas e 100 mil gravadas por dia, com até 500 MB por base e 5 GB na conta. R2 Standard inclui 10 GB-mês, 1 milhão de operações Classe A e 10 milhões de Classe B por mês. O plano gratuito do Access é adequado a equipes com menos de 50 usuários. O R2 exige ativação de assinatura e pode cobrar pelo excedente. Se a operação exigir garantia de custo zero sem assinatura, mantenha a pilha original. Outra opção seria uma versão com fotos publicadas junto aos assets estáticos, que exigiria uma mudança no fluxo de atualização de mídia. A migração com upload pelo painel depende de R2. [Workers](https://developers.cloudflare.com/workers/platform/limits/) · [D1](https://developers.cloudflare.com/d1/platform/limits/) · [Preços D1](https://developers.cloudflare.com/d1/platform/pricing/) · [Cloudflare Access](https://www.cloudflare.com/sase/products/access/) · [Inscrição R2](https://developers.cloudflare.com/r2/get-started/) · [Preços R2](https://developers.cloudflare.com/r2/pricing/).
 
-Crie `.env` na raiz com permissões de leitura restritas ao operador. Configure `DOMAIN`, `ACME_EMAIL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET` e `APP_IMAGE` conforme o README. Use credenciais diferentes para cada ambiente. O Caddy solicitará certificados automaticamente quando o domínio e as portas estiverem acessíveis. Se usar Cloudflare, comece com o DNS sem proxy para a emissão inicial e selecione **Full (strict)** ao ativar o proxy. Se precisar identificar o IP real para os limites do Better Auth, configure os CIDRs oficiais da Cloudflare como proxies confiáveis no Caddy e restrinja o acesso direto ao origin.
+O upload otimiza as quatro variantes no dispositivo. O corpo enviado tem limite inferior a 2 MB e o Worker valida sua estrutura em vez de decodificar pixels. Cada foto nova grava quatro objetos. As visitas atingem o D1 ao consultar publicação, e o cache de bytes reduz operações GET no R2. O cache de um datacenter pode estar frio após um período de baixa demanda, e os limites de CPU em produção devem ser medidos em Analytics.
 
-Antes de enviar ao GitHub, revise os arquivos preparados com `git diff --cached --name-only`. Versione o `.env.example` e mantenha o `.env`, dumps, backups e chaves fora do repositório. Crie a conta administrativa por entrada padrão na VPS. O e-mail e o hash da senha ficam no PostgreSQL e fazem parte do backup do banco.
+Use o painel Workers & Pages para erros, CPU e invocações, D1 Metrics para linhas e R2 Metrics para armazenamento e operações. Comece com alertas a 70% e 85% das franquias, conforme os recursos disponíveis na conta, e verifique faturamento regularmente. `scripts/cloud-usage.sh CONFIG REMOTO:BUCKET` mede referências e inventário; um inventário R2 consome operações LIST e não substitui os contadores de faturamento. Mantenha o plano Workers Free e desative uploads administrativos se o consumo de R2 se aproximar do teto. Os avisos de uso não são um bloqueio de cobrança.
 
-Na primeira instalação, crie o arquivo com `umask 077`, `touch .env` e `chmod 600 .env`. Use `openssl rand -hex 24` para a senha do PostgreSQL e `openssl rand -hex 32` para o segredo de autenticação. Preencha `DOMAIN` com o domínio público sem `https://` e `ACME_EMAIL` com o e-mail operacional.
+## Configurar e publicar
+
+As etapas abaixo criam recursos externos e são destinadas ao operador, após autorizar a assinatura R2. Planeje duas URLs `workers.dev`. Podem ser usadas no primeiro ensaio e o domínio comercial pode ser configurado depois. A Cloudflare recomenda domínio próprio ou rota para tráfego crítico. [workers.dev e Access](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
+
+1. Autentique o Wrangler e configure o subdomínio `workers.dev` da conta. Crie a base D1 e o bucket R2 Standard. Mantenha o bucket privado, com `r2.dev` desativado.
+2. Copie `.env.example` para um arquivo privado, preencha nomes, identificador D1 e origens HTTPS, e exporte as variáveis `CF_*` no shell. `CF_PUBLIC_WORKER` e `CF_ADMIN_WORKER` precisam corresponder aos hosts escolhidos.
+3. Prepare o Worker público e aplique as migrations pela configuração de produção. Revise o dry run e publique explicitamente.
 
 ```sh
-docker compose -f compose.production.yaml up -d --build --wait
-docker compose -f compose.production.yaml ps
-docker compose -f compose.production.yaml logs --tail=100 app caddy
+npx wrangler login
+npx wrangler d1 create nosso-lar-prod
+npx wrangler r2 bucket create nosso-lar-photos
+
+node scripts/worker-config.mjs public
+npx wrangler d1 migrations apply DB --config .wrangler.deploy.json --remote
+WRANGLER_CONFIG=.wrangler.deploy.json npm run build
+npx wrangler deploy --config dist/server/wrangler.json --dry-run
+npx wrangler deploy --config dist/server/wrangler.json
 ```
 
-Crie o administrador por entrada padrão. Execute os comandos Bash a partir da raiz.
+4. Gere o bundle administrativo em seguida. A configuração gerada e o diretório `dist` correspondem ao último modo compilado. Até que os segredos e a política Access estejam configurados, o painel bloqueia solicitações.
 
-```bash
-read -rs -p 'Senha do administrador: ' catalog_admin_password
-printf '\n'
-printf '%s\n' "$catalog_admin_password" | docker compose -f compose.production.yaml run --rm --no-deps -T migrate npm run admin:create -- 'admin@exemplo.com' 'Seu nome'
-unset catalog_admin_password
+```sh
+node scripts/worker-config.mjs admin
+WRANGLER_CONFIG=.wrangler.deploy.json npm run build
+npx wrangler deploy --config dist/server/wrangler.json --dry-run
+npx wrangler deploy --config dist/server/wrangler.json
 ```
 
-## Backups
+5. No Zero Trust, proteja **a URL inteira do Worker administrativo**, inclusive rotas de API e mídia. Use uma política Allow para e-mails individuais verificados. Copie a audiência da aplicação (AUD), o emissor exato, como `https://equipe.cloudflareaccess.com`, e a lista de e-mails reais autorizados, separada por vírgula. Execute os três comandos com o último build administrativo e informe cada valor pelo prompt.
 
-Agende `./scripts/backup.sh /caminho/seguro/backups` em horário de baixa demanda. O script para o app durante a captura para sincronizar banco e arquivos, verifica o dump e o tar, escreve os hashes SHA-256 e tenta religar o app mesmo após uma falha. Durante a captura, interrompa outras operações que escrevam no banco ou no diretório de mídia.
+```sh
+npx wrangler secret put ACCESS_ISSUER --config dist/server/wrangler.json
+npx wrangler secret put ACCESS_AUDIENCE --config dist/server/wrangler.json
+npx wrangler secret put ACCESS_EMAILS --config dist/server/wrangler.json
+```
 
-Copie os diretórios versionados para armazenamento externo criptografado e restrito. Exemplo de retenção inicial com sete cópias diárias, quatro semanais e três mensais, ajustada ao espaço e ao objetivo de recuperação. A cada atualização, guarde também a tag ou o commit da aplicação associado ao backup. Confira a conclusão da cópia externa antes de apagar arquivos locais ou vencer a retenção.
+6. Verifique `/api/health` no host público, abra o painel no host administrativo e teste upload, preview e publicação. O mesmo caminho `/admin` no host público deve retornar 404. Mantenha previews do Worker desativados. Para trocar por domínio próprio, ajuste as duas origens, gere os dois builds, ajuste o hostname da política Access antes do tráfego e preserve os bindings. Não exponha o Worker administrativo por outro hostname. [Configuração do Access para Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
 
-### Agendamento e cópia externa
+A CI no GitHub roda verificações locais e dry run. Depois de configurar o painel e seus secrets, é possível publicar usando o workflow manual **Publicar na Cloudflare**. No ambiente `production` do repositório, configure as variáveis `CF_*` e `CLOUDFLARE_ACCOUNT_ID`, registre `CLOUDFLARE_API_TOKEN` como secret e restrinja o ambiente à branch de lançamento. Habilite aprovação do ambiente se disponível. Use um token limitado à conta e às permissões dos Workers e do D1 necessários. O workflow só publica após execução manual e sucesso da CI. Mantenha tokens, configs geradas e dados exportados fora do repositório.
 
-Exemplo para Ubuntu com a aplicação em `/opt/nosso-lar`, backups locais em `/var/backups/nosso-lar` e um repositório dedicado Restic em outro provedor ou servidor. Instale `restic` e `util-linux`. Configure `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE` e as credenciais do destino em `/etc/nosso-lar/backup.env`, com permissão `0600`. Inicialize o destino uma única vez com `restic init` no ambiente configurado e guarde a senha de recuperação fora da VPS. [Documentação do Restic](https://restic.readthedocs.io/en/stable/040_backup.html).
+## Backup e restauração
 
-Salve o seguinte como `/usr/local/sbin/nosso-lar-backup`, com permissão `0750`. A retenção remota agrupa snapshots por host e tag, pois cada backup local tem um caminho distinto. Remova backups locais manualmente pela política da equipe, após confirmar a cópia externa e a disponibilidade de espaço. Agende `restic check` e a manutenção `restic prune` separadamente, e teste a recuperação de um snapshot externo periodicamente.
+Use rclone com credencial R2 S3 restrita ao bucket e mantenha as chaves fora do Git. Pause operações administrativas durante a captura para alinhar D1 e R2. Execute em horário de baixa demanda. O D1 pode bloquear consultas durante a exportação. [Importação e exportação do D1](https://developers.cloudflare.com/d1/best-practices/import-export-data/).
 
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
+```sh
+./scripts/cloud-backup.sh .wrangler.deploy.json r2:nosso-lar-photos /caminho/seguro/backups
+```
+
+O script exporta D1 em SQL e copia os objetos sob `photos/`. Confira `SHA256SUMS`, copie o diretório para um armazenamento criptografado independente e teste periodicamente a recuperação. É possível executar o backup em um timer systemd no seu host operacional, com diretório de trabalho no checkout e credenciais restritas. Evite chamadas contínuas de inventário e estabeleça retenção somente depois de confirmar a recuperação.
+
+Para restaurar, crie **outra** base e **outro** bucket e gere uma configuração para esses destinos. Valide os hashes antes de importar. A exportação completa inclui esquema e dados, portanto use um D1 vazio. Confirme as migrations registradas, a contagem de anúncios e a entrega de fotos com um Worker de ensaio antes de apontar os hostnames de produção para a nova base.
+
+```sh
+(cd "$BACKUP" && sha256sum --check SHA256SUMS)
+rclone copy "$BACKUP/photos" r2:nosso-lar-restore/photos
+npx wrangler d1 execute DB --config .wrangler.deploy.json --remote --file "$BACKUP/d1.sql"
+npx wrangler d1 migrations list DB --config .wrangler.deploy.json --remote
+```
+
+Se houver arquivos órfãos, faça backup, pause escritas e compare os diretórios `photos/<chave>/` com `SELECT DISTINCT key FROM property_images`. Revise o plano de remoção antes de usar qualquer comando de exclusão. Uma foto pode estar ligada a vários imóveis.
+
+## Migração opcional do PostgreSQL
+
+Preserve a instalação anterior e o backup completo. Trabalhe com a base antiga em modo leitura durante a exportação, e copie as fotografias de um snapshot correspondente do volume legado. O arquivo SQL de exportação lê apenas proprietários, imóveis e referências de fotos. A autenticação é reconfigurada no Access e as antigas tabelas de contas e sessões ficam na base anterior.
+
+```sh
 umask 077
-mkdir -p /var/backups/nosso-lar
-exec 9>/var/backups/nosso-lar/.backup.lock
-flock -n 9
-backup=$(./scripts/backup.sh /var/backups/nosso-lar)
-restic backup --tag nosso-lar --group-by host,tags "$backup"
-restic forget --tag nosso-lar --group-by host,tags --keep-daily 7 --keep-weekly 4 --keep-monthly 3
+# No checkout da versão Docker, usando o script SQL do novo checkout.
+docker compose exec -T db psql -qXAt -v ON_ERROR_STOP=1 -U catalog -d catalog \
+  < /caminho/novo/scripts/legacy-export.sql > /diretorio/privado/catalogo-legado.json
+
+# No checkout Astro. O terceiro argumento precisa ser um diretório novo.
+node scripts/legacy-import.mjs /diretorio/privado/catalogo-legado.json \
+  /diretorio/privado/fotos-legadas /diretorio/privado/staging
+
+# Aponte a configuração para uma base e um bucket novos e vazios.
+npx wrangler d1 migrations apply DB --config .wrangler.deploy.json --remote
+rclone copy /diretorio/privado/staging/photos r2:nosso-lar-import/photos
+npx wrangler d1 execute DB --config .wrangler.deploy.json --remote \
+  --file /diretorio/privado/staging/catalog.sql
 ```
 
-Em `/etc/systemd/system/nosso-lar-backup.service`:
-
-```ini
-[Unit]
-Description=Backup e cópia externa do Nosso Lar
-Wants=network-online.target
-After=network-online.target docker.service
-Requires=docker.service
-
-[Service]
-Type=oneshot
-WorkingDirectory=/opt/nosso-lar
-EnvironmentFile=/etc/nosso-lar/backup.env
-ExecStart=/usr/local/sbin/nosso-lar-backup
-```
-
-Em `/etc/systemd/system/nosso-lar-backup.timer`, ajuste o horário conforme o fuso da VPS. Neste exemplo, a captura começa às 03h no horário de Itaituba. Um disparo perdido roda quando a unidade volta a ficar disponível.
-
-```ini
-[Unit]
-Description=Backup diário do Nosso Lar
-
-[Timer]
-OnCalendar=*-*-* 03:00:00 America/Santarem
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl start nosso-lar-backup.service
-sudo journalctl -u nosso-lar-backup.service -n 50 --no-pager
-sudo systemctl enable --now nosso-lar-backup.timer
-systemctl list-timers nosso-lar-backup.timer
-```
-
-## Restauração
-
-1. Confira o conjunto de arquivos e use somente backups produzidos por operadores confiáveis.
-2. Escolha um nome de projeto Compose exclusivo para criar redes e volumes vazios. Use um arquivo de ambiente separado para a recuperação e compile as imagens da revisão compatível com o backup. Não suba o proxy em um servidor de produção compartilhado durante o ensaio.
-3. Execute o procedimento. Se falhar depois de gravar arquivos, recomece em volumes vazios de um novo projeto de recuperação.
-4. Depois da restauração, suba `app` para aplicar as migrations compatíveis e verifique a saúde, a existência dos anúncios e o carregamento das fotos. Num ambiente de ensaio com HTTPS controlado, confirme também login e páginas privadas.
-
-Para recuperar a cópia externa, consulte `restic snapshots --tag nosso-lar` e execute `restic restore ID_DO_SNAPSHOT --target /caminho/do/ensaio`. Localize o diretório que contém `SHA256SUMS` e passe esse diretório ao script abaixo.
-
-```sh
-export COMPOSE_PROJECT_NAME=nosso-lar-recuperacao
-export COMPOSE_ENV_FILES=/caminho/recuperacao.env
-docker compose -f compose.production.yaml build migrate app
-./scripts/restore.sh /caminho/do/backup --empty-target
-docker compose -f compose.production.yaml up -d --wait app
-docker compose -f compose.production.yaml exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exitCode=1;console.log(r.status)})"
-```
-
-## Limpeza de mídia
-
-Visualize órfãos com `docker compose -f compose.production.yaml run --rm --no-deps -T migrate npm run media:clean`. A rotina ignora arquivos recentes e preserva qualquer arquivo referenciado por um anúncio, inclusive rascunhos e duplicatas. Depois de fazer backup e de pausar envios de fotos, acrescente `-- --apply` para excluir os órfãos. Configure um alerta para uso do disco.
-
-## Atualização e rollback
-
-1. Termine os testes da nova versão, identifique sua tag e faça um backup verificado.
-2. Atualize código e tag. Construa as imagens, pare o app e execute `docker compose -f compose.production.yaml up -d --build --wait`.
-3. Verifique `/api/health`, catálogo, uma foto, login e edição de um rascunho. Mantenha as duas tags até concluir a validação.
-4. Se as migrations forem compatíveis com a versão anterior, volte à tag anterior e suba os serviços. Se o schema for incompatível, recupere o backup pré-atualização em novos volumes com a versão anterior. Preserve os volumes da falha para investigar a ocorrência e reconcilie alterações posteriores ao backup antes de reabrir o serviço.
-
-## Publicação versionada no GHCR
-
-Publique uma release no GitHub com tag no formato `v1.0.0`. O workflow chama a CI e, após sucesso, constrói os targets `production` e `tools` e publica as tags `v1.0.0` e `v1.0.0-tools`. Use uma tag nova por release. Confira os digests no GHCR e a visibilidade do pacote. A autenticação do workflow usa o `GITHUB_TOKEN`; quando o pacote for privado, autentique a VPS com uma credencial de leitura usando `docker login ghcr.io --password-stdin`. [Publicação no GHCR pelo GitHub Actions](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images).
-
-Na VPS, use os arquivos da mesma release e defina, por exemplo, `APP_IMAGE=ghcr.io/conta/nosso-lar:v1.0.0` no `.env`. Em uma atualização, faça o backup com a configuração anterior antes de mudar a tag ou as migrations.
-
-```sh
-docker compose -f compose.production.yaml pull
-docker compose -f compose.production.yaml up -d --no-build --wait
-docker compose -f compose.production.yaml ps
-curl -fsS https://seu-dominio.com.br/api/health
-```
-
-## Monitoramento básico
-
-- Configure uma verificação HTTPS externa de `/api/health` a cada 1–5 minutos, com alerta após falhas consecutivas. Confira também a página inicial e o vencimento do certificado. O health check consulta o PostgreSQL.
-- Acompanhe a memória da VPS com `free -h` e o consumo dos containers com `docker stats --no-stream`. Investigue crescimento contínuo, reinicializações ou OOM antes de aumentar limites.
-- Acompanhe disco e inodes com `df -h` e `df -i`, uso do Docker com `docker system df` e mídia com `docker compose -f compose.production.yaml exec -T app du -sh /app/storage`. Comece com alerta em 80% e ajuste à taxa de crescimento. Acompanhe o tamanho da área de backups separadamente.
-- Use `docker compose -f compose.production.yaml logs --since=1h app caddy db` para diagnóstico. A pilha usa driver `local`, com rotação de três arquivos de até 10 MB por container. [Driver local do Docker](https://docs.docker.com/engine/logging/drivers/local/).
-- Inspecione o journal da unidade de backup e confira a idade do último snapshot externo. Dispare alerta se houver falha no timer ou se nenhum snapshot novo chegar em 26 horas. O backup faz uma pausa planejada do app.
+O conversor offline usa as fotos `<key>/full.webp` para gerar JPEGs e mantém IDs, slugs, montagem de capas, ordem e estados do catálogo. Confira no ensaio a mesma quantidade de imóveis, referências e fotos. Verifique amostras de rascunhos, anúncios publicados e endereços privados. Em caso de falha, preserve o legado e repita com novos destinos vazios.

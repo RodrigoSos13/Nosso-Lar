@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/image";
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -39,7 +39,7 @@ export function Gallery({ photos }: { photos: Photo[] }) {
     fetch(url(current, "full"), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
-        const value = new File([await response.blob()], "nosso-lar.webp", { type: "image/webp" });
+        const value = new File([await response.blob()], "nosso-lar.jpg", { type: "image/jpeg" });
         if (navigator.canShare({ files: [value] })) setFile({ key: current.key, value });
       })
       .catch(() => {});
@@ -113,7 +113,6 @@ export function Gallery({ photos }: { photos: Photo[] }) {
                 src={url(photo, "card")}
                 alt={photo.alt}
                 fill
-                unoptimized
                 loading={i === 0 ? "eager" : "lazy"}
               />
             </div>
@@ -147,7 +146,7 @@ export function Gallery({ photos }: { photos: Photo[] }) {
               aria-label={`Mostrar foto ${i + 1}`}
               aria-pressed={i === index}
             >
-              <Image src={url(photo, "thumb")} alt="" fill unoptimized loading="lazy" />
+              <Image src={url(photo, "thumb")} alt="" fill loading="lazy" />
             </button>
           ))}
         </div>
@@ -187,7 +186,7 @@ export function Gallery({ photos }: { photos: Photo[] }) {
             touchStart.current = null;
           }}
         >
-          {open && <Image src={url(current, "full")} alt={current.alt} fill unoptimized />}
+          {open && <Image src={url(current, "full")} alt={current.alt} fill />}
           {arrows()}
         </div>
         <div className="lightbox-actions">

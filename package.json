@@ -7,55 +7,56 @@
     "node": ">=24.11"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build && node scripts/prepare-standalone.mjs",
-    "start": "node --env-file-if-exists=.env .next/standalone/server.js",
-    "generate": "prisma generate",
-    "typecheck": "next typegen && tsc --noEmit",
+    "dev": "astro dev",
+    "build": "astro build",
+    "typecheck": "astro check",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "migrate": "prisma migrate deploy",
-    "admin:create": "tsx scripts/create-admin.ts",
-    "seed": "tsx scripts/seed.ts",
-    "media:clean": "tsx scripts/clean-media.ts"
+    "db:local": "wrangler d1 migrations apply DB --config wrangler.json --local",
+    "preview": "wrangler dev --config dist/server/wrangler.json"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/react": "^7.1.9",
     "@fontsource-variable/manrope": "^5.0.0",
-    "@prisma/adapter-pg": "^7.0.0",
-    "@prisma/client": "^7.0.0",
-    "better-auth": "^1.4.0",
+    "astro": "^7.4.14",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "dotenv": "^17.0.0",
+    "drizzle-orm": "^0.45.0",
+    "jose": "^6.0.0",
     "lucide-react": "^0.577.0",
-    "next": "^16.0.0",
-    "pg": "^8.16.0",
     "radix-ui": "^1.4.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "sharp": "^0.35.6",
     "tailwind-merge": "^3.0.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.0",
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@eslint/js": "^9.0.0",
     "@playwright/test": "^1.58.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^24.0.0",
-    "@types/pg": "^8.15.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^16.0.0",
+    "miniflare": "5.20261129.0-beta",
     "prettier": "^3.0.0",
-    "prisma": "^7.0.0",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.0.0",
     "typescript": "~5.9.0",
-    "vitest": "^4.0.0"
+    "typescript-eslint": "^8.0.0",
+    "vite": "^8.4.1",
+    "vitest": "^4.0.0",
+    "wrangler": "^4.80.0"
   },
   "overrides": {
-    "effect": "^3.22.1"
+    "sharp": "$sharp",
+    "ws": "^8.23.0"
   }
 }

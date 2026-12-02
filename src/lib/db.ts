@@ -1,10 +1,4 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/generated/prisma/client";
+import { drizzle } from "drizzle-orm/d1";
 
-const scope = globalThis as typeof globalThis & { prisma?: PrismaClient };
-export const db =
-  scope.prisma ??
-  new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-  });
-if (process.env.NODE_ENV !== "production") scope.prisma = db;
+export const database = (binding: D1Database) => drizzle(binding);
+export type Database = ReturnType<typeof database>;

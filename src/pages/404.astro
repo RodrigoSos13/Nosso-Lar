@@ -1,0 +1,7 @@
+---
+import Layout from "@/layouts/site.astro";
+Astro.response.status = 404;
+---
+<Layout title="Página não encontrada" noindex>
+  <main id="conteudo" class="shell empty error-page"><h1>Página não encontrada</h1><a class="button button-primary" href="/">Ver catálogo</a></main>
+</Layout>

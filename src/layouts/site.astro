@@ -1,0 +1,41 @@
+---
+import "@fontsource-variable/manrope";
+import "@/globals.css";
+interface Props {
+  title: string; description?: string; canonical?: string; social?: boolean; image?: string;
+  imageAlt?:string; noindex?:boolean; structured?: object;
+}
+const {title,description,canonical,social,image,imageAlt,noindex,structured} = Astro.props;
+---
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="/favicon.ico" />
+  <title>{title} | Nosso Lar</title>
+  {description && <meta name="description" content={description} />}
+  {canonical && <link rel="canonical" href={canonical} />}
+  {noindex && <meta name="robots" content="noindex,nofollow" />}
+  {social && <>
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Nosso Lar" />
+    <meta property="og:url" content={canonical} />
+    {image && <>
+      <meta property="og:image" content={image} />
+      <meta property="og:image:alt" content={imageAlt} />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:type" content="image/jpeg" />
+    </>}
+  </>}
+  {structured && <script is:inline type="application/ld+json" set:html={JSON.stringify(structured).replaceAll("<","\\u003c")} />}
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <slot />
+</body>
+</html>

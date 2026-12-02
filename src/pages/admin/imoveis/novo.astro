@@ -1,0 +1,33 @@
+---
+import AdminLayout from "@/layouts/admin.astro";
+import { PropertyForm } from "@/components/admin/property-form";
+if (!Astro.locals.admin) return new Response("Acesso administrativo necessário.",{status:401});
+---
+<AdminLayout title="Cadastrar imóvel">
+    <main id="conteudo" class="shell admin-shell edit-shell">
+      <nav aria-label="Caminho da página" class="breadcrumb">
+        <a href="/admin">Painel</a>
+        <span>/</span>
+        <span>Novo imóvel</span>
+      </nav>
+      <div class="admin-heading">
+        <div>
+          <h1>Cadastrar imóvel</h1>
+          <p>Salve o anúncio para adicionar fotografias e abrir a prévia.</p>
+        </div>
+      </div>
+      <PropertyForm client:load
+        id={null}
+        initial={{
+          type: "HOUSE",
+          city: "Itaituba",
+          state: "PA",
+          bedrooms: "0",
+          bathrooms: "1",
+          parking: "0",
+          availability: "AVAILABLE",
+          publication: "DRAFT",
+        }}
+      />
+    </main>
+</AdminLayout>

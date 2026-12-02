@@ -1,0 +1,19 @@
+---
+import Layout from "@/layouts/site.astro";
+import { Brand } from "@/components/brand";
+import { siteOrigin } from "@/lib/site";
+import { LogOut } from "lucide-react";
+const {title}=Astro.props;
+---
+<Layout title={title} noindex>
+  <header class="site-header">
+    <div class="shell header-row">
+      <Brand href={siteOrigin(Astro.locals.bindings, Astro.url)} />
+      <nav aria-label="Administração">
+        <a href="/admin">Painel</a>
+        <a class="button button-ghost" href="/cdn-cgi/access/logout"><LogOut size={17} /> Sair</a>
+      </nav>
+    </div>
+  </header>
+  <slot />
+</Layout>

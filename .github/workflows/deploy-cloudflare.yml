@@ -1,0 +1,59 @@
+name: Publicar na Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nosso-lar-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_D1_ID: ${{ vars.CF_D1_ID }}
+      CF_D1_NAME: ${{ vars.CF_D1_NAME }}
+      CF_R2_BUCKET: ${{ vars.CF_R2_BUCKET }}
+      CF_PUBLIC_WORKER: ${{ vars.CF_PUBLIC_WORKER }}
+      CF_ADMIN_WORKER: ${{ vars.CF_ADMIN_WORKER }}
+      CF_PUBLIC_ORIGIN: ${{ vars.CF_PUBLIC_ORIGIN }}
+      CF_ADMIN_ORIGIN: ${{ vars.CF_ADMIN_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Construir e validar os dois perfis
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in public admin; do
+            node scripts/worker-config.mjs "$mode"
+            WRANGLER_CONFIG=.wrangler.deploy.json npm run build
+            npx --no-install wrangler deploy --config dist/server/wrangler.json --dry-run
+            mv dist "dist-$mode"
+          done
+      - name: Aplicar migrations e publicar
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler d1 migrations apply DB --config .wrangler.deploy.json --remote
+          for mode in admin public; do
+            npx --no-install wrangler deploy --config "dist-$mode/server/wrangler.json"
+          done

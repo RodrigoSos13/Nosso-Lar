@@ -1,10 +1,7 @@
-import Link from "next/link";
-import Image from "next/image";
+import Image from "@/components/image";
 import { Bath, BedDouble, CarFront, House, MapPin, Maximize } from "lucide-react";
 import { availabilityLabels, money, propertyTypes } from "@/lib/catalog";
 import type { Listing } from "@/lib/properties";
-import { absoluteUrl } from "@/lib/site";
-import { Share } from "@/components/share";
 
 export function Status({ value }: { value: keyof typeof availabilityLabels }) {
   return (
@@ -52,9 +49,11 @@ export function Amenities({
 export function PropertyCard({
   property,
   priority = false,
+  children,
 }: {
   property: Listing;
   priority?: boolean;
+  children?: React.ReactNode;
 }) {
   const path = `/imoveis/${property.slug}`;
   const photo = property.images[0];
@@ -66,7 +65,6 @@ export function PropertyCard({
             src={`/media/${photo.key}/card`}
             alt={photo.alt}
             fill
-            unoptimized
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
           />
@@ -79,7 +77,7 @@ export function PropertyCard({
         <div className="card-status">
           <Status value={property.availability} />
         </div>
-        <Share title={property.title} url={absoluteUrl(path)} compact />
+        {children}
       </div>
       <div className="card-body">
         <p className="category">
@@ -87,9 +85,9 @@ export function PropertyCard({
           {property.demo && " · Demonstração"}
         </p>
         <h3>
-          <Link href={path} className="card-link">
+          <a href={path} className="card-link">
             {property.title}
-          </Link>
+          </a>
         </h3>
         <p className="location">
           <MapPin size={16} />

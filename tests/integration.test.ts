@@ -1,166 +1,160 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { randomUUID } from "node:crypto";
-import { hashPassword } from "better-auth/crypto";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { generateKeyPairSync } from "node:crypto";
+import { SignJWT } from "jose";
+import { readFile } from "node:fs/promises";
+import sharp from "sharp";
 import { propertyInput, filtersSchema } from "@/lib/catalog";
+import { database } from "@/lib/db";
+import { listProperties, findProperty } from "@/lib/properties";
+import {
+  saveProperty,
+  changeStatus,
+  attachPhoto,
+  duplicateProperty,
+  updatePhotos,
+} from "@/lib/admin-properties";
+import { cleanJpeg } from "@/lib/storage";
+import { accessIdentity } from "@/lib/admin";
 import { validForm } from "./fixtures";
 
-const { TEST_DATABASE_URL } = process.env;
-describe.skipIf(!TEST_DATABASE_URL)("integração com PostgreSQL e armazenamento", () => {
-  let db: typeof import("@/lib/db").db;
-  let properties: typeof import("@/lib/properties");
-  let management: typeof import("@/lib/admin-properties");
-  let storage: typeof import("@/lib/storage").storage;
-  let auth: ReturnType<typeof import("@/lib/auth-config").getAuth>;
-  let path: string;
-  const ownerPhone = validForm.whatsapp;
-  const adminId = randomUUID();
-  const adminEmail = `integration-${adminId}@example.test`;
-  const password = randomUUID();
-  const ids: string[] = [];
+describe("integração com D1 local", () => {
+  let mf: Miniflare;
+  let db: D1Database;
   beforeAll(async () => {
-    path = await mkdtemp(join(tmpdir(), "nosso-lar-media-"));
-    process.env.DATABASE_URL = TEST_DATABASE_URL;
-    process.env.MEDIA_ROOT = path;
-    process.env.BETTER_AUTH_SECRET ??= randomUUID() + randomUUID();
-    process.env.BETTER_AUTH_URL = "http://localhost:3000";
-    ({ db } = await import("@/lib/db"));
-    properties = await import("@/lib/properties");
-    management = await import("@/lib/admin-properties");
-    ({ storage } = await import("@/lib/storage"));
-    auth = (await import("@/lib/auth-config")).getAuth();
-  });
-  afterAll(async () => {
-    if (db) {
-      const owners = await db.property.findMany({
-        where: { id: { in: ids } },
-        select: { ownerId: true },
-      });
-      await db.property.deleteMany({ where: { id: { in: ids } } });
-      await db.owner.deleteMany({
-        where: { id: { in: owners.map((owner) => owner.ownerId) }, properties: { none: {} } },
-      });
-      await db.user.deleteMany({ where: { id: adminId } });
-      await db.$disconnect();
-    }
-    if (path) await rm(path, { recursive: true, force: true });
-  });
-  it("cria, edita, publica, muda disponibilidade, mantém URL e despublica", async () => {
-    const draft = await management.saveProperty(
-      propertyInput.parse({
-        ...validForm,
-        title: `Casa integração ${randomUUID()}`,
-        whatsapp: ownerPhone,
+    mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: "export default {fetch:()=>new Response(null)}",
+        cf: false,
+        d1Databases: { DB: "integration" },
       }),
     );
-    ids.push(draft.id);
-    expect(await properties.findPublished(draft.slug)).toBeNull();
-    const published = await management.saveProperty(
-      propertyInput.parse({ ...validForm, title: "Casa atualizada", publication: "PUBLISHED" }),
-      draft.id,
+    db = (await mf.getD1Database("DB")) as unknown as D1Database;
+    const schema = await readFile("migrations/0001_catalog.sql", "utf8");
+    await db.batch(
+      schema
+        .split(";")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .map((x) => db.prepare(x)),
     );
-    expect(published.slug).toBe(draft.slug);
-    expect((await properties.findPublished(draft.slug))?.title).toBe("Casa atualizada");
-    expect(
-      await properties.listProperties(filtersSchema.parse({ q: validForm.address })),
-    ).toHaveLength(0);
-    await management.saveProperty(
-      propertyInput.parse({ ...validForm, publication: "PUBLISHED", availability: "RENTED" }),
-      draft.id,
-    );
-    expect((await properties.findPublished(draft.slug))?.availability).toBe("RENTED");
-    expect(
-      (await properties.listProperties(filtersSchema.parse({ q: validForm.title }))).some(
-        (item) => item.slug === draft.slug,
-      ),
-    ).toBe(false);
-    await management.saveProperty(propertyInput.parse(validForm), draft.id);
-    expect(await properties.findPublished(draft.slug)).toBeNull();
   });
-  it("otimiza fotos, persiste ordem e capa e mantém arquivos compartilhados na duplicação", async () => {
-    const draft = await management.saveProperty(propertyInput.parse(validForm));
-    ids.push(draft.id);
-    await expect(storage.put(Buffer.from("imagem inválida"))).rejects.toThrow();
-    const first = await management.addPhoto(
-      draft.id,
-      await storage.put(await readFile("public/demo/property-0.webp")),
+  afterAll(async () => {
+    await mf?.dispose();
+  });
+  it("preserva vínculos, ordenação, capa, visibilidade e URL ao mudar publicação", async () => {
+    const draft = await saveProperty(db, propertyInput.parse(validForm));
+    const internal = await findProperty(database(db), draft, "id");
+    expect(internal).toBeTruthy();
+    expect(await findProperty(database(db), internal!.slug, "slug")).toBeNull();
+    await saveProperty(
+      db,
+      propertyInput.parse({
+        ...validForm,
+        title: "Casa publicada em São José",
+        publication: "PUBLISHED",
+      }),
+      draft,
     );
-    const second = await management.addPhoto(
-      draft.id,
-      await storage.put(await readFile("public/demo/property-1.webp")),
+    expect((await findProperty(database(db), internal!.slug, "slug"))?.title).toBe(
+      "Casa publicada em São José",
     );
-    await management.updatePhotos(
-      draft.id,
+    expect(
+      await listProperties(database(db), filtersSchema.parse({ q: validForm.address })),
+    ).toHaveLength(0);
+    expect(await listProperties(database(db), filtersSchema.parse({ q: "SAO JOSÉ" }))).toHaveLength(
+      1,
+    );
+    const first = await attachPhoto(db, draft, {
+      key: crypto.randomUUID(),
+      width: 100,
+      height: 100,
+      bytes: 200,
+    });
+    const second = await attachPhoto(db, draft, {
+      key: crypto.randomUUID(),
+      width: 100,
+      height: 100,
+      bytes: 200,
+    });
+    await updatePhotos(
+      db,
+      draft,
       [
         { id: second.id, alt: "Sala" },
-        { id: first.id, alt: "Fachada" },
+        { id: first.id, alt: "Frente" },
       ],
       [],
       second.id,
     );
-    const clone = await management.duplicateProperty(draft.id);
-    ids.push(clone.id);
-    const images = await db.propertyImage.findMany({
-      where: { propertyId: clone.id },
-      orderBy: { position: "asc" },
-    });
-    expect(clone.publication).toBe("DRAFT");
-    expect(images.map((photo) => [photo.key, photo.cover])).toEqual([
-      [second.key, true],
-      [first.key, false],
+    const copy = await duplicateProperty(db, draft);
+    const copied = await findProperty(database(db), copy, "id");
+    expect(copied?.images.map(({ key, cover }) => ({ key, cover }))).toEqual([
+      { key: second.key, cover: true },
+      { key: first.key, cover: false },
     ]);
-    expect((await storage.read(second.key, "social")).subarray(0, 2)).toEqual(
-      Buffer.from([255, 216]),
-    );
-    await expect(storage.read("../invalid", "full")).rejects.toThrow();
+    expect(copied?.publication).toBe("DRAFT");
+    await changeStatus(database(db), draft, { availability: "RENTED" });
+    expect((await findProperty(database(db), internal!.slug, "slug"))?.availability).toBe("RENTED");
+    await changeStatus(database(db), draft, { publication: "DRAFT" });
+    expect(await findProperty(database(db), internal!.slug, "slug")).toBeNull();
   });
-  it("autentica o administrador e bloqueia cadastro anônimo", async () => {
-    await db.user.create({
-      data: {
-        id: adminId,
-        name: "Administrador teste",
-        email: adminEmail,
-        role: "admin",
-        emailVerified: true,
-        accounts: {
-          create: {
-            id: randomUUID(),
-            providerId: "credential",
-            accountId: adminId,
-            password: await hashPassword(password),
-          },
-        },
-      },
-    });
-    const base = "http://localhost:3000";
-    function request(endpoint: string, data: Record<string, string>) {
-      return auth.handler(
-        new Request(base + "/api/auth/" + endpoint, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            origin: base,
-            "x-forwarded-for": "192.0.2.14",
-          },
-          body: JSON.stringify(data),
-        }),
-      );
-    }
-    expect(
-      (await request("sign-up/email", { email: "unknown@example.test", name: "Anônimo", password }))
-        .ok,
-    ).toBe(false);
-    expect(await auth.api.getSession({ headers: new Headers() })).toBeNull();
-    expect((await request("sign-in/email", { email: adminEmail, password: "incorreta" })).ok).toBe(
-      false,
+});
+
+it("remove APP/EXIF de JPEG baseline e rejeita truncamento e resíduos", async () => {
+  const source = await sharp({
+    create: { width: 32, height: 32, channels: 3, background: "green" },
+  })
+    .withExif({ IFD0: { Artist: "private-tag" } })
+    .jpeg()
+    .toBuffer();
+  expect(source.includes("private-tag")).toBe(true);
+  const result = cleanJpeg(source, 64);
+  expect(Buffer.from(result.bytes).includes("private-tag")).toBe(false);
+  expect((await sharp(result.bytes).metadata()).width).toBe(32);
+  expect(() => cleanJpeg(source.subarray(0, -2), 64)).toThrow();
+  expect(() => cleanJpeg(Buffer.concat([source, Buffer.from("resíduo")]), 64)).toThrow();
+  expect(() => cleanJpeg(source, 16)).toThrow();
+});
+
+it("confere assinatura, expiração, emissor, audiência e identidade do Access", async () => {
+  const key = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const issuer = "https://local.example.test";
+  const base = {
+    APP_MODE: "local",
+    ACCESS_ISSUER: issuer,
+    ACCESS_AUDIENCE: "admin",
+    ACCESS_EMAILS: "autorizado@example.test",
+    LOCAL_ACCESS_JWK: JSON.stringify(key.publicKey.export({ format: "jwk" })),
+  };
+  const env = base as import("@/lib/site").Bindings;
+  const since = Math.floor(Date.now() / 1000);
+  async function token({
+    mail = "autorizado@example.test",
+    iss = issuer,
+    aud = "admin",
+    exp = since + 60,
+  } = {}) {
+    return new SignJWT({ email: mail })
+      .setProtectedHeader({ alg: "RS256" })
+      .setIssuer(iss)
+      .setAudience(aud)
+      .setSubject("id")
+      .setIssuedAt()
+      .setExpirationTime(exp)
+      .sign(key.privateKey);
+  }
+  const get = (value: string, host = "localhost") =>
+    accessIdentity(
+      new Request(`http://${host}/admin`, { headers: { "Cf-Access-Jwt-Assertion": value } }),
+      env,
     );
-    const result = await request("sign-in/email", { email: adminEmail, password });
-    expect(result.status).toBe(200);
-    const session = await auth.api.getSession({
-      headers: new Headers({ cookie: result.headers.getSetCookie()[0].split(";")[0] }),
-    });
-    expect(session?.user.role).toBe("admin");
-  });
+  expect(await get(await token())).toEqual({ email: "autorizado@example.test" });
+  expect(await get(await token({ mail: "outro@example.test" }))).toBeNull();
+  expect(await get(await token({ aud: "outro" }))).toBeNull();
+  expect(await get(await token({ iss: "https://outro.example.test" }))).toBeNull();
+  expect(await get(await token({ exp: since - 60 }))).toBeNull();
+  expect(await get((await token()).slice(0, -4) + "AAAA")).toBeNull();
+  expect(await get(await token(), "public.example.test")).toBeNull();
 });

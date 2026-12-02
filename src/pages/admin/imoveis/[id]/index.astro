@@ -1,0 +1,83 @@
+---
+import { z } from "zod";
+import AdminLayout from "@/layouts/admin.astro";
+import { PropertyForm, type Values } from "@/components/admin/property-form";
+import { PhotoEditor } from "@/components/admin/photo-editor";
+import { PropertyControls } from "@/components/admin/property-controls";
+import { database } from "@/lib/db";
+import { findProperty } from "@/lib/properties";
+import { siteOrigin } from "@/lib/site";
+if (!Astro.locals.admin) return new Response("Acesso administrativo necessário.",{status:401});
+const {id} = Astro.params;
+if (!id || !z.uuid().safeParse(id).success) return Astro.rewrite("/404");
+const property=await findProperty(database(Astro.locals.bindings.DB),id,"id");
+if (!property) return Astro.rewrite("/404");
+const flags=Object.fromEntries(Astro.url.searchParams);
+  const initial: Values = {
+    title: property.title,
+    description: property.description,
+    type: property.type,
+    district: property.district,
+    city: property.city,
+    state: property.state,
+    address: property.address ?? "",
+    postalCode: property.postalCode ?? "",
+    showAddress: property.showAddress,
+    rentCents: (property.rentCents / 100).toFixed(2).replace(".", ","),
+    depositCents:
+      property.depositCents == null
+        ? ""
+        : (property.depositCents / 100).toFixed(2).replace(".", ","),
+    area: property.area?.toString() ?? "",
+    bedrooms: String(property.bedrooms),
+    bathrooms: String(property.bathrooms),
+    parking: String(property.parking),
+    features: property.features.join("\n"),
+    utilities: property.utilities ?? "",
+    terms: property.terms ?? "",
+    ownerName: property.owner.name,
+    whatsapp: property.owner.whatsapp,
+    availability: property.availability,
+    publication: property.publication,
+  };
+---
+<AdminLayout title="Editar imóvel">
+    <main id="conteudo" class="shell admin-shell edit-shell">
+      <nav aria-label="Caminho da página" class="breadcrumb">
+        <a href="/admin">Painel</a>
+        <span>/</span>
+        <span>Editar imóvel</span>
+      </nav>
+      <div class="admin-heading">
+        <div>
+          <p class="category">REF. {property.reference}</p>
+          <h1>{property.title}</h1>
+        </div>
+      </div>
+      {flags.created && (
+        <p class="notice" role="status">
+          Imóvel cadastrado. Você já pode adicionar fotografias.
+        </p>
+      )}
+      {flags.duplicated && (
+        <p class="notice" role="status">
+          Cópia criada como rascunho.
+        </p>
+      )}
+      {flags.updated && <p class="notice" role="status">Anúncio atualizado.</p>}
+      <PropertyControls client:load
+        id={id}
+        publicUrl={new URL(`/imoveis/${property.slug}`,siteOrigin(Astro.locals.bindings,Astro.url)).href}
+        publication={property.publication}
+        availability={property.availability}
+      />
+      <PhotoEditor client:load
+        id={id}
+        initial={property.images.map(({ id, key, alt, cover }) => ({ id, key, alt, cover }))}
+      />
+      <PropertyForm client:load
+        id={id}
+        initial={initial}
+      />
+    </main>
+</AdminLayout>

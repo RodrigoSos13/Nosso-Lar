@@ -10,3 +10,9 @@ test-results/
 coverage/
 backups/
 next-env.d.ts
+
+.astro/
+.wrangler/
+dist/
+.dev.vars*
+.wrangler.deploy.json

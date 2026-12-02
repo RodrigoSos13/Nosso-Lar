@@ -1,0 +1,215 @@
+---
+import {
+  Building2,
+  House,
+  KeyRound,
+  Search,
+  SlidersHorizontal,
+  MapPin,
+  LayoutGrid,
+} from "lucide-react";
+import { PublicHeader, PublicFooter } from "@/components/public-layout";
+import { Share } from "@/components/share";
+import { PropertyCard } from "@/components/property-card";
+import { Button } from "@/components/ui/button";
+import { availabilityLabels, filtersSchema, propertyTypes } from "@/lib/catalog";
+import { listProperties } from "@/lib/properties";
+
+import Layout from "@/layouts/site.astro";
+import { database } from "@/lib/db";
+import { siteOrigin } from "@/lib/site";
+const localTitle = "Imóveis para alugar em Itaituba, PA";
+const localDescription =
+  "Confira casas, apartamentos e kitnets para alugar em Itaituba, Pará. Consulte fotos, bairros e valores e fale com o proprietário.";
+const types = [
+  { value: "", label: "Todos os imóveis", Icon: LayoutGrid },
+  { value: "HOUSE", label: "Casas", Icon: House },
+  { value: "APARTMENT", label: "Apartamentos", Icon: Building2 },
+  { value: "STUDIO", label: "Kitnets", Icon: KeyRound },
+];
+
+  const params = Object.fromEntries(Astro.url.searchParams);
+  const filters = filtersSchema.parse(params);
+  const properties = await listProperties(database(Astro.locals.bindings.DB), filters);
+  const advancedFilters =
+    filters.min !== null ||
+    filters.max !== null ||
+    filters.rooms !== null ||
+    filters.status !== "AVAILABLE";
+  const filtered = Boolean(filters.q || filters.type || advancedFilters);
+  function typeLink(type: string) {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params))
+      if (typeof value === "string" && key !== "type" && value) query.set(key, value);
+    if (type) query.set("type", type);
+    return `/${query.size ? "?" + query : ""}#catalogo`;
+  }
+
+const origin = siteOrigin(Astro.locals.bindings, Astro.url);
+---
+<Layout title={localTitle} description={localDescription} canonical={origin + "/"} social>
+      <PublicHeader />
+      <main id="conteudo">
+        <section class="shell hero">
+          <div class="hero-copy">
+            <span class="eyebrow">
+              <MapPin size={15} /> CATÁLOGO DE ALUGUEL
+            </span>
+            <h1>
+              Encontre seu
+              <br />
+              próximo <em>lar.</em>
+            </h1>
+            <p>
+              Casas, apartamentos e kitnets para alugar em Itaituba, PA. Conheça os imóveis e fale
+              direto com o proprietário.
+            </p>
+          </div>
+          <picture class="hero-image">
+            <source media="(max-width: 679px)" srcset="/demo/hero-mobile.webp" />
+            <img
+              src="/demo/property-0.webp"
+              alt="Fachada ilustrativa de uma casa térrea com jardim"
+              class="media-fill"
+              sizes="(max-width: 679px) calc(100vw - 2rem), (max-width: 1280px) 55vw, 690px"
+              loading="eager"
+              fetchpriority="high"
+            />
+          </picture>
+        </section>
+        <section id="catalogo" class="shell catalog">
+          <form class="search-panel" action="/#catalogo" method="get">
+            <div class="search-line">
+              <label class="search-input">
+                <Search size={21} />
+                <input
+                  name="q"
+                  value={filters.q}
+                  aria-label="Buscar por título, bairro ou cidade"
+                  placeholder="Título, bairro ou cidade"
+                />
+              </label>
+              <Button className="search-button" type="submit">
+                Buscar imóveis
+              </Button>
+            </div>
+            <details
+              class="filter-panel"
+              open={advancedFilters || filters.sort !== "recent" ? true : undefined}
+            >
+              <summary>
+                <SlidersHorizontal size={17} /> Filtros e ordenação
+              </summary>
+              <div class="filter-fields">
+                <label>
+                  Tipo
+                  <select name="type">
+                    <option value="" selected={(filters.type ?? "") === ''}>Todos</option>
+                    {Object.entries(propertyTypes).map(([value, label]) => (
+                      <option value={value} selected={(filters.type ?? "") === value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Preço mínimo (R$)
+                  <input
+                    name="min"
+                    inputmode="decimal"
+                    value={params.min ?? ""}
+                    placeholder="Sem mínimo"
+                  />
+                </label>
+                <label>
+                  Preço máximo (R$)
+                  <input
+                    name="max"
+                    inputmode="decimal"
+                    value={params.max ?? ""}
+                    placeholder="Sem máximo"
+                  />
+                </label>
+                <label>
+                  Quartos
+                  <select name="rooms">
+                    <option value="" selected={(String(filters.rooms ?? "")) === ''}>Qualquer</option>
+                    <option value="0" selected={(String(filters.rooms ?? "")) === '0'}>Sem quarto separado</option>
+                    <option value="1" selected={(String(filters.rooms ?? "")) === '1'}>1 quarto</option>
+                    <option value="2" selected={(String(filters.rooms ?? "")) === '2'}>2 quartos</option>
+                    <option value="3" selected={(String(filters.rooms ?? "")) === '3'}>3 ou mais</option>
+                  </select>
+                </label>
+                <label>
+                  Disponibilidade
+                  <select name="status">
+                    {Object.entries(availabilityLabels).map(([value, label]) => (
+                      <option value={value} selected={(filters.status) === value}>
+                        {label}
+                      </option>
+                    ))}
+                    <option value="all" selected={(filters.status) === 'all'}>Todas</option>
+                  </select>
+                </label>
+                <label>
+                  Ordenar por
+                  <select name="sort">
+                    <option value="recent" selected={(filters.sort) === 'recent'}>Mais recentes</option>
+                    <option value="oldest" selected={(filters.sort) === 'oldest'}>Mais antigos</option>
+                    <option value="price-asc" selected={(filters.sort) === 'price-asc'}>Menor preço</option>
+                    <option value="price-desc" selected={(filters.sort) === 'price-desc'}>Maior preço</option>
+                  </select>
+                </label>
+              </div>
+              <div class="filter-actions">
+                <Button type="submit" variant="outline">
+                  Aplicar filtros
+                </Button>
+                {filtered && <a href="/#catalogo">Limpar filtros</a>}
+              </div>
+            </details>
+          </form>
+          <nav aria-label="Tipos de imóvel" class="category-nav">
+            {types.map(({ value, label, Icon }) => (
+              <a
+               
+                href={typeLink(value)}
+                aria-current={(filters.type ?? "") === value ? "page" : undefined}
+              >
+                <Icon size={17} />
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div class="section-heading">
+            <div>
+              <h2>Imóveis para alugar</h2>
+              <p>
+                {properties.length}{" "}
+                {properties.length === 1 ? "imóvel encontrado" : "imóveis encontrados"}
+              </p>
+            </div>
+          </div>
+          {properties.length > 0 ? (
+            <div class="property-grid">
+              {properties.map((property, i) => (
+                <PropertyCard property={property} priority={i === 0}><Share client:load title={property.title} url={new URL(`/imoveis/${property.slug}`,origin).href} compact /></PropertyCard>
+              ))}
+            </div>
+          ) : (
+            <div class="empty">
+              <House size={30} />
+              <h3>
+                {filtered
+                  ? "Nenhum imóvel corresponde aos filtros"
+                  : "Nenhum imóvel disponível no momento"}
+              </h3>
+              {filtered && (
+                <a class="button button-outline" href="/#catalogo">Limpar filtros</a>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
+      <PublicFooter />
+</Layout>

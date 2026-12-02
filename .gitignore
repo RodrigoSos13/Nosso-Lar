@@ -17,3 +17,9 @@ photos.tar.gz
 next-env.d.ts
 
 .aws/
+
+.astro/
+.wrangler/
+dist/
+.dev.vars*
+.wrangler.deploy.json

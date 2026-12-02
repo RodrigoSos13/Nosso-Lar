@@ -1,80 +1,112 @@
-import { db } from "@/lib/db";
+import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { images, owners, properties } from "@/lib/schema";
 import { filtersSchema, slugify } from "@/lib/catalog";
-import type { Prisma } from "@/generated/prisma/client";
-import { randomUUID } from "node:crypto";
+import { foldSearch } from "@/lib/search.mjs";
+import type { Database } from "@/lib/db";
 
-export const publicWhere = { publication: "PUBLISHED" } as const;
-export const imageOrder = [
-  { position: "asc" },
-  { id: "asc" },
-] satisfies Prisma.PropertyImageOrderByWithRelationInput[];
-export const propertyInclude = {
-  images: { orderBy: imageOrder },
-  owner: true,
-} satisfies Prisma.PropertyInclude;
-export type FullProperty = Prisma.PropertyGetPayload<{ include: typeof propertyInclude }>;
-export const listingSelect = {
-  title: true,
-  slug: true,
-  type: true,
-  district: true,
-  city: true,
-  state: true,
-  rentCents: true,
-  availability: true,
-  bedrooms: true,
-  bathrooms: true,
-  area: true,
-  parking: true,
-  demo: true,
-  images: {
-    select: { key: true, alt: true, cover: true },
-    orderBy: [{ cover: "desc" }, ...imageOrder],
-    take: 1,
-  },
-} satisfies Prisma.PropertySelect;
-export type Listing = Prisma.PropertyGetPayload<{ select: typeof listingSelect }>;
+export const published = eq(properties.publication, "PUBLISHED");
+export const imageOrder = [asc(images.position), asc(images.id)] as const;
+export type Property = typeof properties.$inferSelect;
+export type FullProperty = Property & {
+  images: (typeof images.$inferSelect)[];
+  owner: typeof owners.$inferSelect;
+};
 
-export function listProperties(filters: ReturnType<typeof filtersSchema.parse>) {
+const card = {
+  title: properties.title,
+  slug: properties.slug,
+  type: properties.type,
+  district: properties.district,
+  city: properties.city,
+  state: properties.state,
+  rentCents: properties.rentCents,
+  availability: properties.availability,
+  bedrooms: properties.bedrooms,
+  bathrooms: properties.bathrooms,
+  area: properties.area,
+  parking: properties.parking,
+  demo: properties.demo,
+};
+export async function listProperties(
+  db: Database,
+  filters: ReturnType<typeof filtersSchema.parse>,
+) {
   const { q, type, status, min, max, rooms, sort } = filters;
-  const matches = q
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => ({
-      OR: ["title", "district", "city", "state", "address"].map((field) =>
-        field === "address"
-          ? { showAddress: true, address: { contains: word, mode: "insensitive" as const } }
-          : { [field]: { contains: word, mode: "insensitive" as const } },
+  const words = foldSearch(q).split(/\s+/).filter(Boolean);
+  const matches = words.map((word) => sql`instr(${properties.searchText}, ${word}) > 0`);
+  const rows = await db
+    .select({ ...card, imageKey: images.key, imageAlt: images.alt })
+    .from(properties)
+    .leftJoin(
+      images,
+      eq(
+        images.id,
+        sql`(select id from property_images
+      where property_id = ${properties.id} order by cover desc, position, id limit 1)`,
       ),
-    }));
-  const order: Prisma.PropertyOrderByWithRelationInput[] = [
-    ...(status === "all" ? [{ availability: "asc" as const }] : []),
-    sort === "price-asc"
-      ? { rentCents: "asc" }
-      : sort === "price-desc"
-        ? { rentCents: "desc" }
-        : { publishedAt: sort === "oldest" ? "asc" : "desc" },
-    { id: "asc" },
-  ];
-  return db.property.findMany({
-    where: {
-      ...publicWhere,
-      type,
-      availability: status === "all" ? undefined : status,
-      rentCents: { gte: min ?? undefined, lte: max ?? undefined },
-      bedrooms: rooms === null ? undefined : rooms === 3 ? { gte: 3 } : rooms,
-      AND: matches,
-    },
-    orderBy: order,
-    select: listingSelect,
-  });
+    )
+    .where(
+      and(
+        published,
+        type ? eq(properties.type, type) : undefined,
+        status === "all" ? undefined : eq(properties.availability, status),
+        min === null ? undefined : gte(properties.rentCents, min),
+        max === null ? undefined : lte(properties.rentCents, max),
+        rooms === null
+          ? undefined
+          : rooms === 3
+            ? gte(properties.bedrooms, rooms)
+            : eq(properties.bedrooms, rooms),
+        ...matches,
+      ),
+    )
+    .orderBy(
+      ...(status === "all"
+        ? [
+            sql`case ${properties.availability} when 'AVAILABLE' then 0 when 'NEGOTIATING' then 1 else 2 end`,
+          ]
+        : []),
+      sort === "price-asc"
+        ? asc(properties.rentCents)
+        : sort === "price-desc"
+          ? desc(properties.rentCents)
+          : sort === "oldest"
+            ? asc(properties.publishedAt)
+            : desc(properties.publishedAt),
+      asc(properties.id),
+    );
+  return rows.map(({ imageKey, imageAlt, ...row }) => ({
+    ...row,
+    images: imageKey ? [{ key: imageKey, alt: imageAlt ?? row.title }] : [],
+  }));
 }
+export type Listing = Awaited<ReturnType<typeof listProperties>>[number];
 
-export function findPublished(slug: string) {
-  return db.property.findUnique({ where: { slug, ...publicWhere }, include: propertyInclude });
+export async function findProperty(
+  db: Database,
+  value: string,
+  by: "slug" | "id",
+): Promise<FullProperty | null> {
+  const condition =
+    by === "slug" ? and(eq(properties.slug, value), published) : eq(properties.id, value);
+  const rows = await db
+    .select({ property: properties, owner: owners, image: images })
+    .from(properties)
+    .innerJoin(owners, eq(properties.ownerId, owners.id))
+    .leftJoin(images, eq(images.propertyId, properties.id))
+    .where(condition)
+    .orderBy(...imageOrder);
+  const first = rows[0];
+  return first
+    ? {
+        ...first.property,
+        owner: first.owner,
+        images: rows.flatMap((row) => (row.image ? [row.image] : [])),
+      }
+    : null;
 }
 
 export function newIdentity(title: string) {
-  const reference = randomUUID().slice(0, 8);
+  const reference = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   return { reference, slug: `${slugify(title)}-${reference}` };
 }

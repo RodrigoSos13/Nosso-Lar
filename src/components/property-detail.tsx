@@ -1,21 +1,22 @@
-import Link from "next/link";
 import { Check, MapPin, MessageCircle } from "lucide-react";
-import { Gallery } from "@/components/gallery";
-import { Share } from "@/components/share";
 import { Amenities, Status } from "@/components/property-card";
 import { Button } from "@/components/ui/button";
 import type { FullProperty } from "@/lib/properties";
 import { canContact, money, propertyTypes, whatsappLink } from "@/lib/catalog";
-import { absoluteUrl } from "@/lib/site";
 
 export function PropertyDetail({
   property,
   preview = false,
+  url,
+  share,
+  children,
 }: {
   property: FullProperty;
   preview?: boolean;
+  url: string;
+  share?: React.ReactNode;
+  children?: React.ReactNode;
 }) {
-  const url = absoluteUrl(`/imoveis/${property.slug}`);
   const contact =
     !preview && canContact(property.availability, property.demo)
       ? whatsappLink(property.owner.whatsapp, property.title, property.rentCents, url)
@@ -42,11 +43,9 @@ export function PropertyDetail({
             {property.district}, {property.city} – {property.state}
           </p>
         </div>
-        {!preview && <Share title={property.title} url={url} />}
+        {share}
       </div>
-      <Gallery
-        photos={property.images.map(({ key, alt, width, height }) => ({ key, alt, width, height }))}
-      />
+      {children}
       <div className="detail-columns">
         <div className="detail-copy">
           <section>
@@ -132,7 +131,7 @@ export function PropertyDetail({
             <>
               <p>{condition}</p>
               <Button asChild variant="outline">
-                <Link href="/#catalogo">Ver imóveis disponíveis</Link>
+                <a href="/#catalogo">Ver imóveis disponíveis</a>
               </Button>
             </>
           )}

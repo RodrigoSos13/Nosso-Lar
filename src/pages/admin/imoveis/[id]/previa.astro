@@ -1,0 +1,25 @@
+---
+import { z } from "zod";
+import AdminLayout from "@/layouts/admin.astro";
+import { PropertyDetail } from "@/components/property-detail";
+import { Gallery } from "@/components/gallery";
+import { database } from "@/lib/db";
+import { findProperty } from "@/lib/properties";
+import { siteOrigin } from "@/lib/site";
+if (!Astro.locals.admin) return new Response("Acesso administrativo necessário.",{status:401});
+const {id}=Astro.params;
+if (!id || !z.uuid().safeParse(id).success) return Astro.rewrite("/404");
+const property=await findProperty(database(Astro.locals.bindings.DB),id,"id");
+if (!property) return Astro.rewrite("/404");
+const url=new URL(`/imoveis/${property.slug}`,siteOrigin(Astro.locals.bindings,Astro.url)).href;
+const photos=property.images.map(({key,alt,width,height})=>({key,alt,width,height}));
+---
+<AdminLayout title="Prévia do anúncio">
+  <main id="conteudo" class="shell detail">
+    <div class="preview-bar">
+      <p>Prévia privada do anúncio</p>
+      <a class="button button-outline" href={`/admin/imoveis/${id}`}>Voltar à edição</a>
+    </div>
+    <PropertyDetail property={property} url={url} preview><Gallery client:load photos={photos} /></PropertyDetail>
+  </main>
+</AdminLayout>
