@@ -1,4 +1,5 @@
 ---
+import { ArrowLeft } from "lucide-react";
 import { PublicHeader, PublicFooter } from "@/components/public-layout";
 import { PropertyDetail } from "@/components/property-detail";
 import { Gallery } from "@/components/gallery";
@@ -32,11 +33,14 @@ const structured={
   imageAlt={cover?.alt} noindex={property.demo} structured={property.demo ? undefined : structured}>
   <PublicHeader />
   <main id="conteudo" class="shell detail">
-    <nav aria-label="Caminho da página" class="breadcrumb">
-      <a href="/#catalogo">Catálogo</a><span>/</span><span>{propertyTypes[property.type]}</span>
-    </nav>
+    <div class="detail-actions">
+      <a href="/#catalogo" class="button button-outline">
+        <ArrowLeft size={18} aria-hidden="true" />
+        Voltar ao catálogo
+      </a>
+      <Share client:load title={property.title} url={url} />
+    </div>
     <PropertyDetail property={property} url={url}>
-      <Share slot="share" client:load title={property.title} url={url} />
       <Gallery client:load photos={photos} />
     </PropertyDetail>
   </main>

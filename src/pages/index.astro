@@ -5,8 +5,8 @@ import {
   KeyRound,
   Search,
   SlidersHorizontal,
-  MapPin,
   LayoutGrid,
+  X,
 } from "lucide-react";
 import { PublicHeader, PublicFooter } from "@/components/public-layout";
 import { Share } from "@/components/share";
@@ -22,7 +22,7 @@ const localTitle = "Imóveis para alugar em Itaituba, PA";
 const localDescription =
   "Confira casas, apartamentos e kitnets para alugar em Itaituba, Pará. Consulte fotos, bairros e valores e fale com o proprietário.";
 const types = [
-  { value: "", label: "Todos os imóveis", Icon: LayoutGrid },
+  { value: "", label: "Todos", Icon: LayoutGrid },
   { value: "HOUSE", label: "Casas", Icon: House },
   { value: "APARTMENT", label: "Apartamentos", Icon: Building2 },
   { value: "STUDIO", label: "Kitnets", Icon: KeyRound },
@@ -35,7 +35,8 @@ const types = [
     filters.min !== null ||
     filters.max !== null ||
     filters.rooms !== null ||
-    filters.status !== "AVAILABLE";
+    filters.status !== "AVAILABLE" ||
+    filters.sort !== "recent";
   const filtered = Boolean(filters.q || filters.type || advancedFilters);
   function typeLink(type: string) {
     const query = new URLSearchParams();
@@ -51,34 +52,20 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
       <PublicHeader />
       <main id="conteudo">
         <section class="shell hero">
-          <div class="hero-copy">
-            <span class="eyebrow">
-              <MapPin size={15} /> CATÁLOGO DE ALUGUEL
-            </span>
-            <h1>
-              Encontre seu
-              <br />
-              próximo <em>lar.</em>
-            </h1>
-            <p>
-              Casas, apartamentos e kitnets para alugar em Itaituba, PA. Conheça os imóveis e fale
-              direto com o proprietário.
-            </p>
-          </div>
-          <picture class="hero-image">
-            <source media="(max-width: 679px)" srcset="/demo/hero-mobile.webp" />
-            <img
-              src="/demo/property-0.webp"
-              alt="Fachada ilustrativa de uma casa térrea com jardim"
-              class="media-fill"
-              sizes="(max-width: 679px) calc(100vw - 2rem), (max-width: 1280px) 55vw, 690px"
-              loading="eager"
-              fetchpriority="high"
-            />
-          </picture>
+          <img
+            src="/demo/property-0.webp"
+            alt="Fachada ilustrativa de uma casa térrea com jardim"
+            class="hero-image media-fill"
+            loading="eager"
+            fetchpriority="high"
+          />
+          <h1>Imóveis para alugar <span class="hero-city">em Itaituba</span></h1>
         </section>
         <section id="catalogo" class="shell catalog">
-          <form class="search-panel" action="/#catalogo" method="get">
+          <form id="catalog-search" class="search-panel" action="/#catalogo" method="get">
+            {["type", "min", "max", "rooms", "status", "sort"].map((name) => (
+              params[name] && <input type="hidden" name={name} value={params[name]} />
+            ))}
             <div class="search-line">
               <label class="search-input">
                 <Search size={21} />
@@ -87,21 +74,58 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
                   enterkeyhint="search"
                   value={filters.q}
                   aria-label="Buscar por título, bairro ou cidade"
-                  placeholder="Título, bairro ou cidade"
+                  placeholder="Buscar imóvel"
                 />
               </label>
               <Button className="search-button" type="submit" aria-label="Buscar imóveis">
                 <span>Buscar<span class="search-button-suffix"> imóveis</span></span>
               </Button>
+              <Button
+                id="open-catalog-filters"
+                className={advancedFilters ? "filter-trigger filter-trigger-active" : "filter-trigger"}
+                variant="outline"
+                type="button"
+                aria-label={advancedFilters ? "Filtros e ordenação (ativos)" : "Filtros e ordenação"}
+                aria-haspopup="dialog"
+                aria-controls="catalog-filters"
+              >
+                <SlidersHorizontal size={18} aria-hidden="true" />
+                <span>Filtros</span>
+              </Button>
             </div>
-            <details
-              class="filter-panel"
-              open={advancedFilters || filters.sort !== "recent" ? true : undefined}
-            >
-              <summary>
-                <SlidersHorizontal size={17} /> Filtros e ordenação
-              </summary>
-              <div class="filter-fields">
+          </form>
+          <dialog id="catalog-filters" class="modal filter-dialog" aria-labelledby="catalog-filters-title">
+            <header class="modal-top">
+              <h2 id="catalog-filters-title">Filtros e ordenação</h2>
+              <Button id="close-catalog-filters" type="button" variant="ghost" className="icon-button" aria-label="Fechar filtros">
+                <X size={20} aria-hidden="true" />
+              </Button>
+            </header>
+            <form action="/#catalogo" method="get">
+              <input type="hidden" name="q" value={filters.q} />
+              <fieldset class="filter-fields">
+                <legend>Faixa de aluguel</legend>
+                <label>
+                  Mínimo (R$)
+                  <input
+                    name="min"
+                    inputmode="decimal"
+                    value={params.min ?? ""}
+                    placeholder="Sem mínimo"
+                  />
+                </label>
+                <label>
+                  Máximo (R$)
+                  <input
+                    name="max"
+                    inputmode="decimal"
+                    value={params.max ?? ""}
+                    placeholder="Sem máximo"
+                  />
+                </label>
+              </fieldset>
+              <fieldset class="filter-fields">
+                <legend>Imóvel</legend>
                 <label>
                   Tipo
                   <select name="type">
@@ -112,24 +136,6 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
                       </option>
                     ))}
                   </select>
-                </label>
-                <label>
-                  Preço mínimo (R$)
-                  <input
-                    name="min"
-                    inputmode="decimal"
-                    value={params.min ?? ""}
-                    placeholder="Sem mínimo"
-                  />
-                </label>
-                <label>
-                  Preço máximo (R$)
-                  <input
-                    name="max"
-                    inputmode="decimal"
-                    value={params.max ?? ""}
-                    placeholder="Sem máximo"
-                  />
                 </label>
                 <label>
                   Quartos
@@ -152,7 +158,8 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
                     <option value="all" selected={(filters.status) === 'all'}>Todas</option>
                   </select>
                 </label>
-                <label>
+              </fieldset>
+              <label class="filter-sort">
                   Ordenar por
                   <select name="sort">
                     <option value="recent" selected={(filters.sort) === 'recent'}>Mais recentes</option>
@@ -160,16 +167,15 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
                     <option value="price-asc" selected={(filters.sort) === 'price-asc'}>Menor preço</option>
                     <option value="price-desc" selected={(filters.sort) === 'price-desc'}>Maior preço</option>
                   </select>
-                </label>
-              </div>
+              </label>
               <div class="filter-actions">
-                <Button type="submit" variant="outline">
+                <Button type="submit">
                   Aplicar filtros
                 </Button>
                 {filtered && <a href="/#catalogo">Limpar filtros</a>}
               </div>
-            </details>
-          </form>
+            </form>
+          </dialog>
           <nav aria-label="Tipos de imóvel" class="category-nav">
             {types.map(({ value, label, Icon }) => (
               <a
@@ -214,3 +220,17 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
       </main>
       <PublicFooter />
 </Layout>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("#catalog-filters");
+  const search = document.querySelector<HTMLInputElement>("#catalog-search input[name=q]");
+  const filterForm = dialog?.querySelector("form");
+  const filterQuery = filterForm?.querySelector<HTMLInputElement>("input[name=q]");
+
+  document.querySelector("#open-catalog-filters")?.addEventListener("click", () => {
+    if (search && filterQuery) filterQuery.value = search.value;
+    dialog?.showModal();
+  });
+  document.querySelector("#close-catalog-filters")?.addEventListener("click", () => dialog?.close());
+  dialog?.addEventListener("close", () => filterForm?.reset());
+</script>

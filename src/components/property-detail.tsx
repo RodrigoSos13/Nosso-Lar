@@ -8,13 +8,11 @@ export function PropertyDetail({
   property,
   preview = false,
   url,
-  share,
   children,
 }: {
   property: FullProperty;
   preview?: boolean;
   url: string;
-  share?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const contact =
@@ -33,17 +31,12 @@ export function PropertyDetail({
   return (
     <>
       <div className="detail-heading">
-        <div>
-          <p className="category">
-            {propertyTypes[property.type]} · Ref. {property.reference}
-          </p>
-          <h1>{property.title}</h1>
-          <p className="location">
-            <MapPin size={18} />
-            {property.district}, {property.city} – {property.state}
-          </p>
-        </div>
-        {share}
+        <p className="category">{propertyTypes[property.type]}</p>
+        <h1>{property.title}</h1>
+        <p className="location">
+          <MapPin size={18} />
+          {property.district}, {property.city} – {property.state}
+        </p>
       </div>
       {children}
       <div className="detail-columns">

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("navega, pesquisa e filtra em um catálogo responsivo", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Imóveis para alugar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Imóveis para alugar", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -18,6 +18,29 @@ test("navega, pesquisa e filtra em um catálogo responsivo", async ({ page }) =>
   ).toBeVisible();
   await page.getByRole("link", { name: "Limpar filtros", exact: true }).last().click();
   await expect(page.getByRole("heading", { name: "Casa térrea com jardim" })).toBeVisible();
+});
+
+test("aplica filtros no modal e mantém a ordenação ao buscar", async ({ page }) => {
+  await page.goto("/");
+  const trigger = page.getByRole("button", { name: /Filtros e ordenação/ });
+  const dialog = page.getByRole("dialog", { name: "Filtros e ordenação" });
+  await trigger.click();
+  const sort = dialog.getByLabel("Ordenar por");
+  await sort.selectOption("price-desc");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(sort).toHaveValue("recent");
+  await sort.selectOption("price-asc");
+  await dialog.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(page).toHaveURL(/sort=price-asc/);
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("textbox", { name: "Buscar por título, bairro ou cidade" }).fill("Centro");
+  await page.getByRole("button", { name: "Buscar imóveis" }).click();
+  await expect(page).toHaveURL(/sort=price-asc.*q=Centro/);
 });
 
 test("abre galeria, compartilha link e fornece Open Graph", async ({ page, context, request }) => {

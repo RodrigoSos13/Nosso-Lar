@@ -49,7 +49,7 @@ export function Share({
         }}
       >
         <Share2 size={17} />
-        {!compact && "Compartilhar"}
+        {!compact && <span className="share-label">Compartilhar</span>}
       </Button>
       <dialog ref={dialog} className="modal" aria-label="Compartilhar anúncio">
         <div className="modal-top">
