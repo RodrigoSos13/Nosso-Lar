@@ -1,6 +1,9 @@
 name: Publicar na Cloudflare
 
 on:
+  push:
+    branches:
+      - refactor/cloudflare-serverless
   workflow_dispatch:
 
 permissions:
