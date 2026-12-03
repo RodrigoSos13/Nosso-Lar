@@ -1038,17 +1038,29 @@ body:has(.mobile-contact) .site-footer {
 }
 .upload-label {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.6rem 0.8rem;
-  min-height: 44px;
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
   border: 1px dashed #718a7d;
   background: #f0f5ee;
   border-radius: 8px;
   font-weight: 800;
   color: var(--primary);
   font-size: 0.9rem;
+  text-align: center;
+}
+.upload-label span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.upload-label[data-dragging="true"] {
+  background: #e0eee0;
+  border-color: var(--primary);
+}
+.upload-label:has(input:disabled) {
+  opacity: 0.65;
 }
 .upload-label input {
   opacity: 0;
@@ -1062,7 +1074,7 @@ body:has(.mobile-contact) .site-footer {
   outline-offset: 3px;
 }
 .photo-queue {
-  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
 }
 .photo-queue li {
   display: flex;
@@ -1091,7 +1103,7 @@ body:has(.mobile-contact) .site-footer {
 .managed-photo img {
   object-fit: cover;
 }
-.photo-queue progress {
+.photo-progress progress {
   display: block;
   width: 100%;
   accent-color: var(--primary);

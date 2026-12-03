@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Save } from "lucide-react";
 import { availabilityLabels, propertyTypes, publicationLabels } from "@/lib/catalog";
 import { Button } from "@/components/ui/button";
 import { submitProperty, type ActionState } from "./actions";
+import { PhotoPicker, usePhotoUpload } from "./photo-upload";
 
 export type Values = Record<string, string | boolean>;
 type Field = {
@@ -97,8 +98,54 @@ const sections: { title: string; fields: Field[] }[] = [
 ];
 
 export function PropertyForm({ id, initial }: { id: string | null; initial: Values }) {
-  const [state, action, pending] = useActionState(submitProperty.bind(null, id), {} as ActionState);
+  const uploader = usePhotoUpload();
+  const [created, setCreated] = useState<{ id: string; destination: string }>();
+  const [remaining, setRemaining] = useState(24);
+  async function uploadAndContinue(property: { id: string; destination: string }) {
+    if (await uploader.upload(property.id, () => setRemaining((count) => count - 1))) {
+      window.location.assign(property.destination);
+      return;
+    }
+    setCreated(property);
+  }
+  const [state, action, pending] = useActionState(
+    async (_previous: ActionState, form: FormData) => {
+      const uploadAfterCreate = !id && uploader.queue.length > 0;
+      const result = await submitProperty(id, form, !uploadAfterCreate);
+      if (
+        uploadAfterCreate &&
+        result.propertyId &&
+        result.destination?.startsWith("/admin/imoveis/")
+      ) {
+        await uploadAndContinue({ id: result.propertyId, destination: result.destination });
+      }
+      return result;
+    },
+    {} as ActionState,
+  );
   const values = state.values ?? initial;
+  if (created) {
+    return (
+      <section id="fotografias" className="form-section photo-editor">
+        <h2>Fotografias</h2>
+        <p className="notice">Imóvel cadastrado. Você pode tentar enviar as fotos restantes.</p>
+        <PhotoPicker
+          uploader={uploader}
+          capacity={remaining}
+          disabled={Boolean(uploader.progress)}
+        />
+        <div className="form-submit">
+          <Button
+            disabled={Boolean(uploader.progress) || !uploader.queue.length}
+            onClick={() => uploadAndContinue(created)}
+          >
+            Tentar envio novamente
+          </Button>
+          {!uploader.progress && <a href={created.destination}>Ir para a edição do imóvel</a>}
+        </div>
+      </section>
+    );
+  }
   return (
     <form action={action} className="property-form">
       {sections.map(({ title, fields }) => (
@@ -167,10 +214,22 @@ export function PropertyForm({ id, initial }: { id: string | null; initial: Valu
           </div>
         </section>
       ))}
+      {!id && (
+        <section id="fotografias" className="form-section photo-editor">
+          <h2>Fotografias</h2>
+          <PhotoPicker uploader={uploader} capacity={remaining} disabled={pending} />
+        </section>
+      )}
       <div className="form-submit">
         <Button disabled={pending}>
           <Save size={18} />
-          {pending ? "Salvando…" : id ? "Salvar alterações" : "Cadastrar imóvel"}
+          {pending
+            ? uploader.progress
+              ? "Enviando fotos…"
+              : "Salvando…"
+            : id
+              ? "Salvar alterações"
+              : "Cadastrar imóvel"}
         </Button>
         {state.message && (
           <p

@@ -67,7 +67,11 @@ export const POST: APIRoute = async ({ locals, request }) => {
       return respond(
         data.id
           ? { message: "Alterações salvas.", success: true, values: values.data }
-          : { success: true, destination: `/admin/imoveis/${id}?created=1#fotografias` },
+          : {
+              success: true,
+              propertyId: id,
+              destination: `/admin/imoveis/${id}?created=1#fotografias`,
+            },
       );
     }
     if (!data.id) return respond({ message: "Imóvel inválido." }, 400);

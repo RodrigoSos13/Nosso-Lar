@@ -4,4 +4,5 @@ export type ActionState = {
   success?: boolean;
   values?: Record<string, string | boolean>;
   destination?: string;
+  propertyId?: string;
 };

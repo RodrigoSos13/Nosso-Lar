@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test("cadastra, fotografa, publica, aluga, despublica e exclui pelo painel", async ({
   page,
@@ -84,6 +85,57 @@ test("cadastra, fotografa, publica, aluga, despublica e exclui pelo painel", asy
   await page.getByRole("button", { name: "Despublicar" }).click();
   await expect(page.getByRole("button", { name: "Publicar", exact: true })).toBeVisible();
   expect((await request.get(publicUrl)).status()).toBe(404);
+  await page.getByRole("button", { name: "Excluir", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(page.getByText("Imóvel excluído.")).toBeVisible();
+});
+
+test("envia fotos selecionadas e arrastadas no cadastro e permite tentar novamente", async ({
+  page,
+}, testInfo) => {
+  const token = process.env.E2E_ACCESS_TOKEN;
+  if (!token) throw new Error("Token assinado do Worker local ausente.");
+  const title = `Casa com envio no cadastro ${testInfo.project.name} ${Date.now()}`;
+  await page.setExtraHTTPHeaders({ "Cf-Access-Jwt-Assertion": token });
+  await page.goto("/admin/imoveis/novo");
+  await page.getByRole("link", { name: "Adicionar fotografias" }).click();
+  await page.getByLabel("Selecionar fotografias").setInputFiles("public/demo/property-0.webp");
+  const bytes = [...(await readFile("public/demo/property-3.webp"))];
+  const dataTransfer = await page.evaluateHandle((data) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(data)], "arrastada.webp", { type: "image/webp" }));
+    return transfer;
+  }, bytes);
+  await page.locator(".upload-label").dispatchEvent("drop", { dataTransfer });
+  await expect(page.getByText("arrastada.webp", { exact: true })).toBeVisible();
+  for (const [label, value] of [
+    ["Título", title],
+    ["Descrição", "Casa com pátio coberto e jardim."],
+    ["Bairro", "Aldeia"],
+    ["Aluguel mensal (R$)", "1.200,00"],
+    ["Nome do proprietário", "Responsável pelo teste"],
+    ["WhatsApp com DDD", "(93) 99999-0000"],
+  ])
+    await page.getByLabel(label).fill(value);
+  await page.route(
+    "**/api/admin/properties/*/photos",
+    async (route) => {
+      await route.fulfill({ status: 503, json: { message: "Falha temporária." } });
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Cadastrar imóvel" }).click();
+  await expect(
+    page.getByText("Imóvel cadastrado. Você pode tentar enviar as fotos restantes."),
+  ).toBeVisible();
+  await expect(page.getByText("property-0.webp: Falha temporária.")).toBeVisible();
+  await expect(page.getByText("arrastada.webp", { exact: true })).toHaveCount(0);
+  const destination = await page
+    .getByRole("link", { name: "Ir para a edição do imóvel" })
+    .getAttribute("href");
+  await page.getByRole("button", { name: "Tentar envio novamente" }).click();
+  await expect(page).toHaveURL(new URL(destination!, page.url()).href);
+  await expect(page.locator(".managed-photo")).toHaveCount(2);
   await page.getByRole("button", { name: "Excluir", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(page.getByText("Imóvel excluído.")).toBeVisible();
