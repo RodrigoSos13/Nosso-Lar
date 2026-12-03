@@ -4,6 +4,10 @@ import react from "@astrojs/react";
 
 export default defineConfig({
   output: "server",
+  vite: {
+    // The background dev server writes to this log on each request.
+    server: { watch: { ignored: ["**/.astro/dev.log"] } },
+  },
   markdown: { syntaxHighlight: false },
   adapter: cloudflare({
     configPath: process.env.WRANGLER_CONFIG || "./wrangler.json",

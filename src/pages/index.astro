@@ -84,13 +84,14 @@ const origin = siteOrigin(Astro.locals.bindings, Astro.url);
                 <Search size={21} />
                 <input
                   name="q"
+                  enterkeyhint="search"
                   value={filters.q}
                   aria-label="Buscar por título, bairro ou cidade"
                   placeholder="Título, bairro ou cidade"
                 />
               </label>
-              <Button className="search-button" type="submit">
-                Buscar imóveis
+              <Button className="search-button" type="submit" aria-label="Buscar imóveis">
+                <span>Buscar<span class="search-button-suffix"> imóveis</span></span>
               </Button>
             </div>
             <details
